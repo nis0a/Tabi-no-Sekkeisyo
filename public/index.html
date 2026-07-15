@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tabi-no-Keikakusyo</title>
+    <link rel="icon" href="/favicon.ico">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.jpg">
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700;&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
     <!-- SortableJS for drag & drop -->
@@ -16,7 +18,8 @@
         }
         body {
             font-family: 'Kanit', 'Noto Sans JP', sans-serif;
-            background-color: oklch(98.4% 0.003 247.858);
+            background: #FBFBF9;
+            background: linear-gradient(176deg, rgba(251, 251, 249, 1) 0%, rgba(244, 244, 240, 1) 100%);
             color: var(--text-main);
             -webkit-tap-highlight-color: transparent;
         }
@@ -94,7 +97,7 @@
 
     <div id="loading" class="loading-overlay">
         <div class="w-10 h-10 border-4 border-cyan-50 border-t-cyan-500 rounded-full animate-spin mb-4"></div>
-        <p class="text-cyan-500 text-[10px] font-bold tracking-widest uppercase">旅の計画書をひらいてます...</p>
+        <p class="text-cyan-500 text-[14px] font-bold tracking-widest uppercase">旅の計画書をひらいてます...</p>
     </div>
 
     <div id="app" class="max-w-2xl mx-auto p-4 relative z-10">
@@ -135,18 +138,6 @@
         <span id="toast-msg"></span>
     </div>
 
-    <!-- Custom Delete Confirmation Modal (Shadow-2xl for overlay depth) -->
-    <div id="delete-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center opacity-0 pointer-events-none transition-all duration-200">
-        <div class="bg-white border border-slate-100 rounded-3xl p-6 max-w-sm w-full mx-4 shadow-2xl animate-popIn">
-            <h3 class="text-lg font-black text-slate-800 mb-2">予定の削除</h3>
-            <p class="text-sm text-slate-500 mb-6">この予定を削除してもよろしいですか？この操作は取り消せません。</p>
-            <div class="flex gap-3 justify-end">
-                <button onclick="closeDeleteModal()" class="px-4 h-[44px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[15px] font-bold transition-all shadow-none flex items-center justify-center">キャンセル</button>
-                <button onclick="executeDeleteAct()" class="px-4 h-[44px] rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-[15px] font-bold transition-all shadow-sm flex items-center justify-center">削除する</button>
-            </div>
-        </div>
-    </div>
-
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getFirestore, doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
@@ -176,10 +167,6 @@
         window.tripData = null;
         let currentUser = null;
         let saveTimeout = null;
-
-        // Target index storage for delete confirmation
-        let deleteTargetDi = null;
-        let deleteTargetAi = null;
 
         const getHandleSvg = () => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="2.5" stroke-linecap="round"><line x1="4" y1="9" x2="20" y2="9"></line><line x1="4" y1="15" x2="20" y2="15"></line></svg>`;
 
@@ -218,7 +205,9 @@
             const schedule = window.tripData.schedule;
             schedule.forEach((day, di) => {
                 if (day.hotel) {
-                    const nights = parseInt(day.hotel.nights) || 1;
+                    const parsedNights = parseInt(day.hotel.nights);
+                    const nights = isNaN(parsedNights) ? 1 : parsedNights;
+                    if (nights <= 0) return; // 0 nights: being cleared, doesn't occupy any day
                     const hotelName = day.hotel.name;
                     for (let offset = 0; offset < nights; offset++) {
                         const targetDi = di + offset;
@@ -379,7 +368,7 @@
                                 </button>
                             `) : `
                                 <!-- Register button (Subtle by default) -->
-                                <button onclick="addWeather(${dIdx})" class="flex items-center gap-1 text-[10px] font-bold text-slate-300 hover:text-cyan-400 transition-colors">
+                                <button onclick="addWeather(${dIdx})" class="flex items-center gap-1 text-[10px] font-bold text-slate-300 hover:text-cyan-400 transition-colors bg-white border border-dashed border-slate-200 rounded-2xl px-3 py-1.5">
                                     <span>天気情報をメモ</span>
                                 </button>
                             `}
@@ -397,9 +386,12 @@
                                             <span class="text-[11px] font-black text-cyan-500 min-w-[24px] text-center">${hotel.nights}泊</span>
                                             <button onclick="changeNights(${dIdx}, 1)" class="btn-counter shadow-sm active:scale-95 transition-all">+</button>
                                         </div>
-                                        <button id="hotel-save-btn-${dIdx}" onclick="toggleHotelEdit(${dIdx}, false)" 
-                                            ${hasConflict ? 'disabled class="bg-slate-300 text-slate-400 p-1.5 rounded-xl cursor-not-allowed shadow-none"' : 'class="bg-cyan-500 text-white p-1.5 rounded-xl active:scale-90 transition-all shadow-sm"'}>
+                                        <button id="hotel-save-btn-${dIdx}" onclick="toggleHotelEdit(${dIdx}, false)"
+                                            class="bg-cyan-500 text-white p-1.5 rounded-xl active:scale-90 transition-all shadow-sm">
                                             <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"></path></svg>
+                                        </button>
+                                        <button onclick="window.deleteHotel(${dIdx})" class="text-slate-300 hover:text-rose-400 transition-colors p-1.5 flex-shrink-0" title="宿泊先を削除">
+                                            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6h16Z"/></svg>
                                         </button>
                                     </div>
                                     <p id="hotel-error-${dIdx}" class="text-[10px] text-rose-500 font-bold ml-2 ${hasConflict ? '' : 'hidden'}">登録済みホテルと日程が競合しています。日程・泊数を確認してください。</p>
@@ -413,6 +405,10 @@
                                         <!-- Edit button (Shadow-sm on interactive icon button) -->
                                         <button onclick="toggleHotelEdit(${dIdx}, true)" class="p-1 text-slate-300 hover:text-cyan-500 transition-colors">
                                             <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
+                                        </button>
+                                        <!-- Delete button -->
+                                        <button onclick="window.deleteHotel(${dIdx})" class="p-1 text-slate-300 hover:text-rose-400 transition-colors" title="宿泊先を削除">
+                                            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6h16Z"/></svg>
                                         </button>
                                     </div>
                                 </div>
@@ -533,7 +529,7 @@
             return `
                 <div class="flex flex-col">
                     <span class="text-cyan-500 text-[13px] font-black tracking-widest uppercase mb-0.5">Day ${add+1}</span>
-                    <span class="text-xl font-black text-slate-800">${d.getMonth()+1}/${d.getDate()} <span class="text-slate-400 text-sm">(${w})</span></span>
+                    <span class="text-xl font-black text-slate-800">${d.getMonth()+1}/${d.getDate()} <span class="text-sm" style="color: oklch(55.4% 0.046 257.417)">(${w})</span></span>
                 </div>
             `;
         }
@@ -608,18 +604,10 @@
                     container.className = "flex items-center gap-4 bg-rose-50/50 border border-rose-400 rounded-2xl p-2 pr-4 shadow-lg shadow-cyan-100/50 animate-popIn";
                     input.className = "hotel-name-input font-extrabold text-rose-700 outline-none w-36 bg-transparent ml-2";
                     if (errorText) errorText.classList.remove('hidden');
-                    if (saveBtn) {
-                        saveBtn.disabled = true;
-                        saveBtn.className = "bg-slate-300 text-slate-400 p-1.5 rounded-xl cursor-not-allowed shadow-none";
-                    }
                 } else {
                     container.className = "flex items-center gap-4 bg-white border border-cyan-300 rounded-2xl p-2 pr-4 shadow-lg shadow-cyan-100/50 animate-popIn";
                     input.className = "hotel-name-input font-extrabold text-cyan-600 outline-none w-36 bg-transparent ml-2";
                     if (errorText) errorText.classList.add('hidden');
-                    if (saveBtn) {
-                        saveBtn.disabled = false;
-                        saveBtn.className = "bg-cyan-500 text-white p-1.5 rounded-xl active:scale-90 transition-all shadow-sm";
-                    }
                 }
             }
         };
@@ -627,8 +615,8 @@
         window.toggleHotelEdit = (di, state) => {
             const hotel = window.tripData.schedule[di].hotel;
             if (!state) { // Clicking save/check button
-                if (!hotel || !hotel.name || hotel.name.trim() === "") {
-                    // Reset back to absolute original unregistered hotel state if empty on save
+                if (!hotel || !hotel.name || hotel.name.trim() === "" || !(parseInt(hotel.nights) > 0)) {
+                    // Reset back to absolute original unregistered hotel state if cleared (empty name or 0 nights) on save
                     window.tripData.schedule[di].hotel = null;
                     saveData();
                     renderSchedule();
@@ -658,7 +646,7 @@
 
         window.changeNights = (di, delta) => {
             const h = window.tripData.schedule[di].hotel;
-            h.nights = Math.max(1, (parseInt(h.nights) || 1) + delta);
+            h.nights = Math.max(0, (parseInt(h.nights) || 0) + delta);
             renderSchedule();
             saveData();
         };
@@ -711,32 +699,10 @@
             });
         });
 
-        // Custom Confirmation Dialog controls
         window.confirmDeleteAct = (di, ai) => {
-            deleteTargetDi = di;
-            deleteTargetAi = ai;
-            const modal = document.getElementById('delete-modal');
-            if (modal) {
-                modal.classList.remove('opacity-0', 'pointer-events-none');
-            }
-        };
-
-        window.closeDeleteModal = () => {
-            deleteTargetDi = null;
-            deleteTargetAi = null;
-            const modal = document.getElementById('delete-modal');
-            if (modal) {
-                modal.classList.add('opacity-0', 'pointer-events-none');
-            }
-        };
-
-        window.executeDeleteAct = () => {
-            if (deleteTargetDi !== null && deleteTargetAi !== null) {
-                window.tripData.schedule[deleteTargetDi].activities.splice(deleteTargetAi, 1);
-                saveData();
-                renderSchedule();
-            }
-            closeDeleteModal();
+            window.tripData.schedule[di].activities.splice(ai, 1);
+            saveData();
+            renderSchedule();
         };
 
         window.shareTrip = () => {
