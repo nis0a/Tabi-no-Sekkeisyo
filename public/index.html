@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tabi-no-Keikakusyo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700;&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+    <!-- SortableJS for drag & drop -->
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+    <style>
+        :root { 
+            --primary: #06b6d4; 
+            --primary-light: #f0fdfa;
+            --text-main: #1e293b;
+        }
+        body {
+            font-family: 'Kanit', 'Noto Sans JP', sans-serif;
+            background-color: oklch(98.4% 0.003 247.858);
+            color: var(--text-main);
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        .input-field { background-color: #ffffff; border: 1px solid #e2e8f0; transition: all 0.2s ease; padding: 0.5rem 1rem; }
+        .input-field:focus { border-color: var(--primary); outline: none; background-color: white; }
+
+        /* Hide the native clock icon; tapping the field still opens the native time picker */
+        input[type="time"]::-webkit-calendar-picker-indicator {
+            display: none;
+            -webkit-appearance: none;
+        }
+
+        .activity-card { border-bottom: 1px solid #f1f5f9; background: white; width: 100%; }
+        .activity-main-row,
+        .activity-content-row { align-items: center; }
+        .activity-card.is-multiline .activity-main-row,
+        .activity-card.is-multiline .activity-content-row { align-items: flex-start; }
+        .activity-time-input { background-color: #ffffff; min-width: 4.5rem; font-size: 13px; }
+        .activity-time-input:focus { font-size: 16px; }
+        .activity-time-input:invalid { box-shadow: none; }
+        .activity-time-input:valid + span { display: none; }
+        .hotel-name-input { font-size: 12px; }
+        .hotel-name-input:focus { font-size: 16px; }
+        .weather-num-input { font-size: 12px; }
+        .weather-num-input:focus { font-size: 16px; }
+        .act-note-input { font-size: 12px; }
+        .act-note-input:focus { font-size: 16px; }
+        .date-input-el { font-size: 14px; }
+        .date-input-el:focus { font-size: 16px; }
+        /* Any focused input under 16px triggers iOS zoom-on-focus; the rules above pin focus to 16px for every sub-16px field. */
+        .drag-handle { cursor: grab; color: #cbd5e1; }
+        .sortable-ghost { opacity: 0.3; background: var(--primary-light); }
+
+        .loading-overlay { position: fixed; inset: 0; background: white; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.5s; }
+        
+        header {
+            background: linear-gradient(135deg, #ecfeff 0%, #cffafe 100%);
+            border-radius: 2rem;
+            margin-bottom: 2rem;
+            color: #0e7490;
+            border: 8px solid oklch(92.9% 0.013 255.508);
+        }
+
+        .btn-counter {
+            width: 28px;
+            height: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            color: var(--primary);
+            font-weight: bold;
+        }
+
+        /* Auto-resize Textarea with border-radius design rule applied (no radius on border-l-2 side) */
+        .auto-resize {
+            display: block;
+            width: 100%;
+            overflow: hidden;
+            resize: none;
+            min-height: 1.5rem;
+            line-height: 1.5;
+        }
+
+        @keyframes popIn {
+            from { transform: scale(0.9) translateY(10px); opacity: 0; }
+            to { transform: scale(1) translateY(0); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loading" class="loading-overlay">
+        <div class="w-10 h-10 border-4 border-cyan-50 border-t-cyan-500 rounded-full animate-spin mb-4"></div>
+        <p class="text-cyan-500 text-[10px] font-bold tracking-widest uppercase">旅の計画書をひらいてます...</p>
+    </div>
+
+    <div id="app" class="max-w-2xl mx-auto p-4 relative z-10">
+        <header class="p-6" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center mb-4">
+                <div id="id-display" class="text-[10px] text-cyan-600/70 font-mono tracking-tighter"></div>
+                <!-- Copy Button (No shadow - Subtle inline action) -->
+                <button onclick="shareTrip()" class="flex items-center gap-1 text-[10px] text-cyan-600/70 hover:text-cyan-600 font-bold tracking-tighter transition-colors">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    <span>共有URLをコピー</span>
+                </button>
+            </div>
+
+            <div class="flex-1 space-y-1">
+                <label class="block font-extrabold uppercase tracking-widest ml-1 text-[10px] text-cyan-600/80">Trip Title</label>
+                <!-- Title input (Shadow inner for input indication) -->
+                <input type="text" id="trip-title" class="input-field w-full text-lg font-bold rounded-2xl border-none shadow-inner" placeholder="旅のタイトル" oninput="saveDataDebounced()" onblur="flushSave()">
+            </div>
+
+            <div class="flex-1 space-y-1 mt-4">
+                <label class="block font-extrabold uppercase tracking-widest ml-1 text-[10px] text-cyan-600/80">Trip Dates</label>
+                <!-- Date Picker UI - Left aligned on PC, full-width on mobile -->
+                <div class="flex items-center gap-3 w-full sm:w-auto">
+                    <input type="date" id="start-date-input" class="date-input-el font-bold p-3 rounded-2xl border border-white bg-white shadow-md outline-none flex-1 sm:flex-none sm:w-32 text-center text-slate-600 focus:ring-2 focus:ring-cyan-300" onchange="handleDateChange()">
+                    <div class="w-4 h-[3px] bg-white flex-shrink-0"></div>
+                    <input type="date" id="end-date-input" class="date-input-el font-bold p-3 rounded-2xl border border-white bg-white shadow-md outline-none flex-1 sm:flex-none sm:w-32 text-center text-slate-600 focus:ring-2 focus:ring-cyan-300" onchange="handleDateChange()">
+                </div>
+            </div>
+        </header>
+
+        <main>
+            <div id="schedule-container" class="space-y-12 mb-24"></div>
+        </main>
+    </div>
+
+    <!-- Alert / Toast Message (No shadow - Read-only element) -->
+    <div id="toast" class="fixed bottom-10 left-1/2 transform -translate-x-1/2 bg-white border border-rose-500 text-rose-600 px-8 py-3.5 rounded-full opacity-0 pointer-events-none transition-all duration-300 z-50 text-[11px] font-bold shadow-none">
+        <span id="toast-msg"></span>
+    </div>
+
+    <!-- Custom Delete Confirmation Modal (Shadow-2xl for overlay depth) -->
+    <div id="delete-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center opacity-0 pointer-events-none transition-all duration-200">
+        <div class="bg-white border border-slate-100 rounded-3xl p-6 max-w-sm w-full mx-4 shadow-2xl animate-popIn">
+            <h3 class="text-lg font-black text-slate-800 mb-2">予定の削除</h3>
+            <p class="text-sm text-slate-500 mb-6">この予定を削除してもよろしいですか？この操作は取り消せません。</p>
+            <div class="flex gap-3 justify-end">
+                <button onclick="closeDeleteModal()" class="px-4 h-[44px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[15px] font-bold transition-all shadow-none flex items-center justify-center">キャンセル</button>
+                <button onclick="executeDeleteAct()" class="px-4 h-[44px] rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-[15px] font-bold transition-all shadow-sm flex items-center justify-center">削除する</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getFirestore, doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAU9IyrNO7CAnx5Mur4SrGGz7esw2F3D6o",
+            authDomain: "tabi-no-keikakusyo.firebaseapp.com",
+            projectId: "tabi-no-keikakusyo",
+            storageBucket: "tabi-no-keikakusyo.firebasestorage.app",
+            messagingSenderId: "933875770251",
+            appId: "1:933875770251:web:eb4b9616dbd7322788858e"
+        };
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        const appId = 'travel-planner-v2';
+
+        const urlParams = new URLSearchParams(window.location.search);
+        let currentTripId = urlParams.get('id') || `trip_${Math.random().toString(36).substr(2, 9)}`;
+
+        if (!urlParams.get('id')) {
+            history.replaceState(null, '', `${window.location.pathname}?id=${currentTripId}`);
+        }
+
+        document.getElementById('id-display').innerText = "ID: " + currentTripId;
+        window.tripData = null;
+        let currentUser = null;
+        let saveTimeout = null;
+
+        // Target index storage for delete confirmation
+        let deleteTargetDi = null;
+        let deleteTargetAi = null;
+
+        const getHandleSvg = () => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="2.5" stroke-linecap="round"><line x1="4" y1="9" x2="20" y2="9"></line><line x1="4" y1="15" x2="20" y2="15"></line></svg>`;
+
+        const WEATHER_CONDITIONS = [
+            { key: 'sunny', emoji: '☀️', label: '晴れ' },
+            { key: 'cloudy', emoji: '☁️', label: '曇り' },
+            { key: 'rainy', emoji: '☔', label: '雨' },
+        ];
+        const getWeatherEmoji = (condition) => (WEATHER_CONDITIONS.find(c => c.key === condition) || WEATHER_CONDITIONS[0]).emoji;
+
+        async function init() {
+            try {
+                await signInAnonymously(auth);
+            } catch (e) {
+                console.error("Auth Error:", e);
+                document.getElementById('loading').style.opacity = '0';
+                setTimeout(() => document.getElementById('loading').style.display = 'none', 500);
+                showToast("認証に失敗しました。しばらくしてから再度お試しください。");
+                return;
+            }
+
+            onAuthStateChanged(auth, (user) => {
+                if (user) {
+                    currentUser = user;
+                    startSync();
+                }
+            });
+        }
+
+        // Calculate occupancy maps to handle daisy chain autocompletion & conflicts
+        function getHotelOccupancy() {
+            const occupancy = {}; // dIdx -> Array of { originIdx, name, nights }
+            const conflicts = new Set();
+            if (!window.tripData || !window.tripData.schedule) return { occupancy, conflicts };
+
+            const schedule = window.tripData.schedule;
+            schedule.forEach((day, di) => {
+                if (day.hotel) {
+                    const nights = parseInt(day.hotel.nights) || 1;
+                    const hotelName = day.hotel.name;
+                    for (let offset = 0; offset < nights; offset++) {
+                        const targetDi = di + offset;
+                        if (targetDi < schedule.length) {
+                            if (!occupancy[targetDi]) {
+                                occupancy[targetDi] = [];
+                            }
+                            occupancy[targetDi].push({ originIdx: di, name: hotelName, nights: nights });
+                            // If a day has more than one hotel occupancy, they conflict
+                            if (occupancy[targetDi].length > 1) {
+                                occupancy[targetDi].forEach(occ => conflicts.add(occ.originIdx));
+                            }
+                        }
+                    }
+                }
+            });
+            return { occupancy, conflicts };
+        }
+
+        function startSync() {
+            if (!currentUser) return;
+            // RULE 1: Strict Paths
+            const tripDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'trips', currentTripId);
+            
+            onSnapshot(tripDocRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    window.tripData = docSnap.data();
+                    
+                    const activeEl = document.activeElement;
+                    const isTimeInputActive = activeEl && activeEl.type === 'time';
+                    const isActTextActive = activeEl && activeEl.tagName === 'TEXTAREA' && activeEl.id.startsWith('act-');
+                    
+                    if (isTimeInputActive || isActTextActive) {
+                        if (isTimeInputActive && activeEl.id) {
+                            const m = activeEl.id.match(/^act-time-(\d+)-(\d+)$/);
+                            if (m) window.tripData.schedule[Number(m[1])].activities[Number(m[2])].time = activeEl.value;
+                        }
+                        if (isActTextActive && activeEl.id) {
+                            const m = activeEl.id.match(/^act-(text|note)-(\d+)-(\d+)$/);
+                            if (m) window.tripData.schedule[Number(m[2])].activities[Number(m[3])][m[1]] = activeEl.value;
+                        }
+                        document.getElementById('trip-title').value = window.tripData.title || "";
+                        document.getElementById('start-date-input').value = window.tripData.startDate || "";
+                        document.getElementById('end-date-input').value = window.tripData.endDate || "";
+                    } else {
+                        updateUI();
+                    }
+                } else {
+                    const today = new Date().toISOString().split('T')[0];
+                    const initialData = {
+                        title: "", startDate: today, endDate: today,
+                        schedule: [{ id: Date.now(), activities: [], hotel: null, weather: null }],
+                        updatedAt: Date.now()
+                    };
+                    setDoc(tripDocRef, initialData);
+                }
+                document.getElementById('loading').style.opacity = '0';
+                setTimeout(() => document.getElementById('loading').style.display = 'none', 500);
+            }, (error) => {
+                console.error("Firestore Error:", error);
+            });
+        }
+
+        window.saveData = async function() {
+            if (!window.tripData || !currentUser) return;
+            const tripDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'trips', currentTripId);
+            const data = {
+                ...window.tripData,
+                title: document.getElementById('trip-title').value,
+                startDate: document.getElementById('start-date-input').value,
+                endDate: document.getElementById('end-date-input').value,
+                updatedAt: Date.now()
+            };
+            try {
+                await setDoc(tripDocRef, data);
+            } catch (e) {
+                console.error("Save Error:", e);
+            }
+        };
+
+        window.saveDataDebounced = function() {
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => saveData(), 300);
+        };
+
+        window.flushSave = function() {
+            clearTimeout(saveTimeout);
+            saveData();
+        };
+
+        function updateUI() {
+            const startVal = window.tripData.startDate || "";
+            document.getElementById('trip-title').value = window.tripData.title || "";
+            document.getElementById('start-date-input').value = startVal;
+            
+            const endInput = document.getElementById('end-date-input');
+            endInput.value = window.tripData.endDate || "";
+            
+            // Set min attribute for end date on load based on start date
+            if (startVal) {
+                endInput.min = startVal;
+            }
+
+            renderSchedule();
+        }
+
+        function renderSchedule() {
+            const container = document.getElementById('schedule-container');
+            if (!window.tripData) return;
+
+            // Preserve active element focus states and caret positions to avoid focus lost on rerender
+            const activeId = document.activeElement ? document.activeElement.id : null;
+            const selectionStart = document.activeElement ? document.activeElement.selectionStart : null;
+            const selectionEnd = document.activeElement ? document.activeElement.selectionEnd : null;
+
+            // Pre-calculate occupancies and conflicts
+            const { occupancy, conflicts } = getHotelOccupancy();
+            
+            // Layout adjusted: Narrowed border-to-activity gap (pl-4 instead of pl-8) to gain horizontal space on mobile
+            container.innerHTML = window.tripData.schedule.map((day, dIdx) => {
+                const hotel = day.hotel;
+                const isEditingHotel = hotel?.isEditing;
+                const hasConflict = conflicts.has(dIdx);
+                const weather = day.weather;
+                const isEditingWeather = weather?.isEditing;
+
+                // Determine if this day is a linked stay from a previous origin
+                const stayInfo = occupancy[dIdx];
+                const activeStay = stayInfo && stayInfo.length > 0 ? stayInfo[0] : null;
+                const isLinkedStay = activeStay && activeStay.originIdx < dIdx && !hotel;
+
+                return `
+                <div class="day-group border-l-[3px] border-[oklch(0.87_0.05_203.29)] pl-2 ml-2 sm:pl-4 sm:ml-4 relative">
+                    
+                    <div class="flex flex-wrap justify-between items-center mb-8 gap-4">
+                        <div class="flex items-center gap-3 flex-wrap">
+                            <h3 class="font-black text-slate-800">${formatDayLabel(window.tripData.startDate, dIdx)}</h3>
+
+                            ${weather ? (isEditingWeather ? `
+                                <!-- Weather Editing state (Has shadow - Active interactive component) -->
+                                <div id="weather-container-${dIdx}" class="flex items-center gap-2 bg-white border border-cyan-300 rounded-2xl p-2 pr-3 shadow-lg shadow-cyan-100/50 animate-popIn flex-wrap">
+                                    <div class="flex items-center gap-0.5 bg-cyan-50/50 p-1 rounded-xl">
+                                        ${WEATHER_CONDITIONS.map(c => `
+                                            <button onclick="updateWeatherCondition(${dIdx}, '${c.key}')" class="w-7 h-7 flex items-center justify-center rounded-lg text-[13px] transition-all ${weather.condition === c.key ? 'bg-white shadow-sm' : 'opacity-40'}">${c.emoji}</button>
+                                        `).join('')}
+                                    </div>
+                                    <input type="text" inputmode="numeric" pattern="-?[0-9]*" id="weather-high-${dIdx}" value="${weather.high}" oninput="window.updateWeatherLive(${dIdx}, 'high', this.value)" placeholder="最高" class="weather-num-input w-10 font-bold text-rose-500 outline-none bg-transparent text-center">
+                                    <span class="text-[10px] text-slate-300">/</span>
+                                    <input type="text" inputmode="numeric" pattern="-?[0-9]*" id="weather-low-${dIdx}" value="${weather.low}" oninput="window.updateWeatherLive(${dIdx}, 'low', this.value)" placeholder="最低" class="weather-num-input w-10 font-bold text-cyan-500 outline-none bg-transparent text-center">
+                                    <span class="text-[10px] text-slate-400">℃</span>
+                                </div>
+                            ` : `
+                                <!-- Weather Saved state (No shadow - Static Display) -->
+                                <button onclick="toggleWeatherEdit(${dIdx}, true)" class="flex items-center gap-1.5 text-[12px] font-bold text-slate-500 hover:text-cyan-500 transition-colors">
+                                    ${weather.condition ? `<span>${getWeatherEmoji(weather.condition)}</span>` : ''}
+                                    ${weather.high !== '' ? `<span class="text-rose-400">${weather.high}°</span>` : ''}
+                                    ${weather.low !== '' ? `<span class="text-cyan-400">${weather.low}°</span>` : ''}
+                                </button>
+                            `) : `
+                                <!-- Register button (Subtle by default) -->
+                                <button onclick="addWeather(${dIdx})" class="flex items-center gap-1 text-[10px] font-bold text-slate-300 hover:text-cyan-400 transition-colors">
+                                    <span>天気情報をメモ</span>
+                                </button>
+                            `}
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            ${hotel ? (isEditingHotel ? `
+                                <div class="flex flex-col gap-2">
+                                    <!-- Editing state (Has shadow - Active interactive component) -->
+                                    <div id="hotel-container-${dIdx}" class="flex items-center gap-4 bg-white border ${hasConflict ? 'border-rose-400 bg-rose-50/50' : 'border-cyan-300'} rounded-2xl p-2 pr-4 shadow-lg shadow-cyan-100/50 animate-popIn">
+                                        <input type="text" id="hotel-name-${dIdx}" value="${hotel.name}" oninput="window.updateHotelLive(${dIdx}, 'name', this.value)" 
+                                            class="hotel-name-input font-bold ${hasConflict ? 'text-rose-700' : 'text-cyan-600'} outline-none w-36 bg-transparent ml-2" placeholder="宿泊先を入力">
+                                        <div class="flex items-center gap-2 bg-cyan-50/50 p-1 rounded-xl">
+                                            <button onclick="changeNights(${dIdx}, -1)" class="btn-counter shadow-sm active:scale-95 transition-all">-</button>
+                                            <span class="text-[11px] font-black text-cyan-500 min-w-[24px] text-center">${hotel.nights}泊</span>
+                                            <button onclick="changeNights(${dIdx}, 1)" class="btn-counter shadow-sm active:scale-95 transition-all">+</button>
+                                        </div>
+                                        <button id="hotel-save-btn-${dIdx}" onclick="toggleHotelEdit(${dIdx}, false)" 
+                                            ${hasConflict ? 'disabled class="bg-slate-300 text-slate-400 p-1.5 rounded-xl cursor-not-allowed shadow-none"' : 'class="bg-cyan-500 text-white p-1.5 rounded-xl active:scale-90 transition-all shadow-sm"'}>
+                                            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"></path></svg>
+                                        </button>
+                                    </div>
+                                    <p id="hotel-error-${dIdx}" class="text-[10px] text-rose-500 font-bold ml-2 ${hasConflict ? '' : 'hidden'}">登録済みホテルと日程が競合しています。日程・泊数を確認してください。</p>
+                                </div>
+                            ` : `
+                                <!-- Saved State (No shadow - Static Display, hover handles secondary actions) -->
+                                <div class="flex items-center gap-3 bg-white border ${hasConflict ? 'border-rose-300 bg-rose-50/30' : 'border-slate-100'} rounded-2xl px-4 py-2 shadow-none hover:border-cyan-200 transition-all group">
+                                    <span class="text-[12px] font-bold ${hasConflict ? 'text-rose-700' : 'text-slate-600'}">${hotel.name || '宿泊先未設定'}</span>
+                                    <span class="text-[11px] ${hasConflict ? 'text-rose-500 bg-rose-100/50' : 'text-cyan-500 bg-cyan-50'} font-bold px-2 py-0.5 rounded-md">${hotel.nights}泊</span>
+                                    <div class="flex items-center gap-1 border-l border-slate-100 pl-2">
+                                        <!-- Edit button (Shadow-sm on interactive icon button) -->
+                                        <button onclick="toggleHotelEdit(${dIdx}, true)" class="p-1 text-slate-300 hover:text-cyan-500 transition-colors">
+                                            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
+                                        </button>
+                                    </div>
+                                </div>
+                            `) : (isLinkedStay ? `
+                                <!-- Linked consecutive stay display (No shadow - Derived Static Information) -->
+                                <div class="flex items-center gap-3 bg-cyan-50/30 border border-cyan-100 rounded-2xl px-4 py-2 shadow-none">
+                                    <span class="text-[11px] font-bold text-slate-400">${activeStay.name}</span>
+                                    <span class="text-[9px] text-cyan-500 font-bold bg-white px-2 py-0.5 rounded-md">連泊</span>
+                                </div>
+                            ` : `
+                                <!-- Register button (No shadow initially, shadow-sm on hover/active to show clickable) -->
+                                <button onclick="addHotel(${dIdx})" class="text-[12px] font-bold px-4 py-2 rounded-2xl bg-white text-slate-400 border border-dashed border-slate-200 hover:border-cyan-500 hover:text-cyan-500 hover:shadow-sm transition-all">
+                                    + 宿泊先を登録
+                                </button>
+                            `)}
+                        </div>
+                    </div>
+
+                    <div id="activities-${dIdx}" class="space-y-2 w-full">
+                        ${day.activities.map((act, aIdx) => `
+                            <!-- Activity list item (No shadow - Group container) -->
+                            <div class="activity-card py-3 group relative rounded-2xl bg-white w-full shadow-none" data-id="${act.id}">
+                                <div class="activity-main-row flex gap-2 w-full">
+                                    <div class="drag-handle pl-2 pr-1 py-2 opacity-60 flex-shrink-0">${getHandleSvg()}</div>
+                                    <!-- Time picker (required + :invalid trick shows a --:-- overlay reliably on mobile, where an empty time input renders blank instead of the placeholder dashes) -->
+                                    <div class="relative flex-shrink-0">
+                                        <input type="time" id="act-time-${dIdx}-${aIdx}" value="${act.time || ''}" required
+                                            oninput="window.updateActTimeLive(${dIdx}, ${aIdx}, this.value)"
+                                            onblur="window.onTimeInputBlur()"
+                                            class="activity-time-input text-cyan-500 font-black outline-none">
+                                        <span class="absolute inset-0 flex items-center bg-white text-[13px] text-cyan-500 font-black pointer-events-none">--:--</span>
+                                    </div>
+                                    <div class="flex-1 min-w-0">
+                                        <div class="activity-content-row flex gap-2 w-full">
+                                            <textarea id="act-text-${dIdx}-${aIdx}" rows="1" oninput="window.autoResizeTextarea(this); window.updateActLive(${dIdx}, ${aIdx}, 'text', this.value)" onblur="window.flushSave()" placeholder="どこに行く？" class="auto-resize flex-1 min-w-0 bg-white text-[16px] font-bold text-slate-700 outline-none break-words">${act.text}</textarea>
+                                            <button onclick="toggleNote(${dIdx}, ${aIdx})" class="flex items-center gap-0.5 text-[10px] font-bold ${act.note ? 'text-cyan-500' : 'text-slate-300'} transition-colors whitespace-nowrap flex-shrink-0">
+                                                <span>Memo</span>
+                                                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" class="transition-transform ${act.showNote ? 'rotate-180' : ''}"><path d="M7 10l5 5 5-5z"/></svg>
+                                            </button>
+                                            <button onclick="window.confirmDeleteAct(${dIdx}, ${aIdx})" class="text-slate-300 active:text-rose-400 p-2 flex-shrink-0"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"></path></svg></button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <!-- Expanded textarea (Rounded-lg, symmetric, smaller radius) -->
+                                <div class="${act.showNote ? 'flex' : 'hidden'} mt-3 pl-6 pr-1 w-full items-start gap-2">
+                                    <textarea id="act-note-${dIdx}-${aIdx}" rows="1" oninput="window.autoResizeTextarea(this); window.updateActLive(${dIdx}, ${aIdx}, 'note', this.value)" onblur="window.flushSave()" placeholder="詳細メモ" class="act-note-input auto-resize bg-white border border-slate-100 p-3 text-slate-500 outline-none rounded-lg flex-1 min-w-0 border-l-2 border-cyan-200 box-border shadow-inner">${act.note}</textarea>
+                                    <button onclick="window.clearNote(${dIdx}, ${aIdx})" class="text-slate-300 hover:text-rose-400 p-1.5 mt-1 flex-shrink-0" title="メモを削除">
+                                        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6h16Z"/></svg>
+                                    </button>
+                                </div>
+                            </div>
+                        `).join('')}
+                        <!-- Add Plan button (Shadow-sm on interactive action item) -->
+                        <button onclick="addAct(${dIdx})" class="w-full py-4 mt-4 rounded-2xl text-cyan-500 text-[11px] font-black border-2 border-dashed border-cyan-200 hover:bg-cyan-50/30 hover:shadow-sm transition-all uppercase tracking-widest">+ Add Plan</button>
+                    </div>
+                </div>
+                `;
+            }).join('');
+
+            window.tripData.schedule.forEach((_, di) => {
+                const el = document.getElementById(`activities-${di}`);
+                if (el) {
+                    new Sortable(el, { handle: '.drag-handle', animation: 150, ghostClass: 'sortable-ghost',
+                        onEnd: (evt) => {
+                            const activities = [...window.tripData.schedule[di].activities];
+                            const [moved] = activities.splice(evt.oldIndex, 1);
+                            activities.splice(evt.newIndex, 0, moved);
+                            window.tripData.schedule[di].activities = activities;
+                            saveData();
+                        }
+                    });
+                }
+            });
+
+            // Restore focus and cursor positions to completely solve input focus loss bugs
+            if (activeId) {
+                const el = document.getElementById(activeId);
+                if (el) {
+                    el.focus();
+                    if (selectionStart !== null && selectionEnd !== null) {
+                        try {
+                            el.setSelectionRange(selectionStart, selectionEnd);
+                        } catch (e) {
+                            // Suppress errors for elements that do not support setSelectionRange (e.g. time input)
+                        }
+                    }
+                }
+            }
+
+            document.querySelectorAll('.activity-card textarea.auto-resize').forEach(ta => window.autoResizeTextarea(ta));
+        }
+
+        window.autoResizeTextarea = (el) => {
+            el.style.height = '';
+            el.style.height = el.scrollHeight + 'px';
+
+            if (el.id && el.id.startsWith('act-text-')) {
+                const card = el.closest('.activity-card');
+                if (card) {
+                    const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 24;
+                    card.classList.toggle('is-multiline', el.scrollHeight > lineHeight + 2);
+                }
+            }
+        };
+
+        let resizeTimeout = null;
+        window.addEventListener('resize', () => {
+            clearTimeout(resizeTimeout);
+            resizeTimeout = setTimeout(() => {
+                document.querySelectorAll('.activity-card textarea[id^="act-text-"]').forEach(ta => window.autoResizeTextarea(ta));
+            }, 150);
+        });
+
+        function formatDayLabel(base, add) {
+            const d = new Date(base); d.setDate(d.getDate() + add);
+            const w = ["日", "月", "火", "水", "木", "金", "土"][d.getDay()];
+            // Day text size increased to 13px, Date text size increased to 2xl (24px)
+            return `
+                <div class="flex flex-col">
+                    <span class="text-cyan-500 text-[13px] font-black tracking-widest uppercase mb-0.5">Day ${add+1}</span>
+                    <span class="text-xl font-black text-slate-800">${d.getMonth()+1}/${d.getDate()} <span class="text-slate-400 text-sm">(${w})</span></span>
+                </div>
+            `;
+        }
+
+        window.handleDateChange = () => {
+            const start = document.getElementById('start-date-input').value;
+            const endInput = document.getElementById('end-date-input');
+            let end = endInput.value;
+
+            if (start) {
+                // Set the min attribute of the end date input to the selected start date
+                endInput.min = start;
+                
+                // If end date is currently before start date, show a toast and reset it to match the start date
+                if (end && new Date(end) < new Date(start)) {
+                    showToast("開始日より後の日程を選択してください");
+                    endInput.value = start;
+                    end = start;
+                }
+            }
+
+            if (!start || !end) return;
+            const diff = Math.ceil(Math.abs(new Date(end) - new Date(start)) / (1000 * 60 * 60 * 24)) + 1;
+            const schedule = [...window.tripData.schedule];
+            if (diff > schedule.length) { for (let i = schedule.length; i < diff; i++) schedule.push({ id: Date.now() + i, activities: [], hotel: null, weather: null }); } 
+            else if (diff < schedule.length) schedule.splice(diff);
+            window.tripData.schedule = schedule;
+            saveData();
+        };
+
+        window.addAct = (i) => {
+            window.tripData.schedule[i].activities.push({ id: Date.now(), text: "", time: "", note: "", showNote: false });
+            renderSchedule();
+            saveData();
+        };
+        window.updateAct = (di, ai, k, v) => { window.tripData.schedule[di].activities[ai][k] = v; saveData(); };
+        window.updateActLive = (di, ai, k, v) => { window.tripData.schedule[di].activities[ai][k] = v; saveDataDebounced(); };
+        
+        // Save time live directly in tripData and push to DB without triggering immediate total re-render
+        window.updateActTimeLive = (di, ai, val) => {
+            window.tripData.schedule[di].activities[ai].time = val;
+            saveData(); 
+        };
+
+        // Re-render UI after user completely blurs out of the time picker to clean up sequence styling
+        window.onTimeInputBlur = () => {
+            renderSchedule();
+        };
+
+        window.toggleNote = (di, ai) => { window.tripData.schedule[di].activities[ai].showNote = !window.tripData.schedule[di].activities[ai].showNote; renderSchedule(); };
+        window.clearNote = (di, ai) => {
+            window.tripData.schedule[di].activities[ai].note = "";
+            window.tripData.schedule[di].activities[ai].showNote = false;
+            saveData();
+            renderSchedule();
+        };
+        window.addHotel = (di) => { window.tripData.schedule[di].hotel = { name: "", nights: 1, isEditing: true }; renderSchedule(); };
+        
+        // Custom interactive hotel edit update that directly updates DOM instead of causing general re-renders
+        window.updateHotelLive = (di, k, v) => {
+            window.tripData.schedule[di].hotel[k] = v;
+            
+            // Re-assess validation directly without triggering general schedule re-renders to preserve cursor focus
+            const { conflicts } = getHotelOccupancy();
+            const container = document.getElementById(`hotel-container-${di}`);
+            const input = document.getElementById(`hotel-name-${di}`);
+            const errorText = document.getElementById(`hotel-error-${di}`);
+            const saveBtn = document.getElementById(`hotel-save-btn-${di}`);
+            
+            if (container && input) {
+                if (conflicts.has(di)) {
+                    container.className = "flex items-center gap-4 bg-rose-50/50 border border-rose-400 rounded-2xl p-2 pr-4 shadow-lg shadow-cyan-100/50 animate-popIn";
+                    input.className = "hotel-name-input font-extrabold text-rose-700 outline-none w-36 bg-transparent ml-2";
+                    if (errorText) errorText.classList.remove('hidden');
+                    if (saveBtn) {
+                        saveBtn.disabled = true;
+                        saveBtn.className = "bg-slate-300 text-slate-400 p-1.5 rounded-xl cursor-not-allowed shadow-none";
+                    }
+                } else {
+                    container.className = "flex items-center gap-4 bg-white border border-cyan-300 rounded-2xl p-2 pr-4 shadow-lg shadow-cyan-100/50 animate-popIn";
+                    input.className = "hotel-name-input font-extrabold text-cyan-600 outline-none w-36 bg-transparent ml-2";
+                    if (errorText) errorText.classList.add('hidden');
+                    if (saveBtn) {
+                        saveBtn.disabled = false;
+                        saveBtn.className = "bg-cyan-500 text-white p-1.5 rounded-xl active:scale-90 transition-all shadow-sm";
+                    }
+                }
+            }
+        };
+
+        window.toggleHotelEdit = (di, state) => {
+            const hotel = window.tripData.schedule[di].hotel;
+            if (!state) { // Clicking save/check button
+                if (!hotel || !hotel.name || hotel.name.trim() === "") {
+                    // Reset back to absolute original unregistered hotel state if empty on save
+                    window.tripData.schedule[di].hotel = null;
+                    saveData();
+                    renderSchedule();
+                    return;
+                }
+
+                // Check conflicts before completing edits
+                const { conflicts } = getHotelOccupancy();
+                if (conflicts.has(di)) {
+                    showToast("日程が重複しているため、宿泊先を保存できません。");
+                    return;
+                }
+
+                hotel.isEditing = false;
+                saveData();
+            } else {
+                hotel.isEditing = true;
+            }
+            renderSchedule();
+        };
+
+        window.deleteHotel = (di) => { 
+            window.tripData.schedule[di].hotel = null; 
+            saveData(); 
+            renderSchedule();
+        };
+
+        window.changeNights = (di, delta) => {
+            const h = window.tripData.schedule[di].hotel;
+            h.nights = Math.max(1, (parseInt(h.nights) || 1) + delta);
+            renderSchedule();
+            saveData();
+        };
+
+        window.addWeather = (di) => { window.tripData.schedule[di].weather = { high: '', low: '', condition: null, isEditing: true }; renderSchedule(); };
+
+        // Live update while typing, mirrors updateHotelLive to avoid full re-render on each keystroke
+        window.updateWeatherLive = (di, k, v) => {
+            const sanitized = v.replace(/[^-0-9]/g, '').replace(/(?!^)-/g, '');
+            window.tripData.schedule[di].weather[k] = sanitized;
+            const el = document.getElementById(`weather-${k}-${di}`);
+            if (el && el.value !== sanitized) el.value = sanitized;
+            saveData();
+        };
+
+        window.updateWeatherCondition = (di, condition) => {
+            const weather = window.tripData.schedule[di].weather;
+            weather.condition = weather.condition === condition ? null : condition;
+            saveData();
+            renderSchedule();
+        };
+
+        window.toggleWeatherEdit = (di, state) => {
+            const weather = window.tripData.schedule[di].weather;
+            if (!weather) return;
+            if (!state) { // Clicking save/check button, or tapping outside
+                if (!weather.condition && !weather.high && !weather.low) {
+                    // Nothing selected/entered: revert to the default register button
+                    window.tripData.schedule[di].weather = null;
+                } else {
+                    weather.isEditing = false;
+                }
+                saveData();
+            } else {
+                weather.isEditing = true;
+            }
+            renderSchedule();
+        };
+
+        // Close any open weather editor when tapping outside of it
+        document.addEventListener('click', (e) => {
+            if (!document.contains(e.target)) return;
+            window.tripData.schedule.forEach((day, di) => {
+                if (day.weather && day.weather.isEditing) {
+                    const container = document.getElementById(`weather-container-${di}`);
+                    if (container && !container.contains(e.target)) {
+                        window.toggleWeatherEdit(di, false);
+                    }
+                }
+            });
+        });
+
+        // Custom Confirmation Dialog controls
+        window.confirmDeleteAct = (di, ai) => {
+            deleteTargetDi = di;
+            deleteTargetAi = ai;
+            const modal = document.getElementById('delete-modal');
+            if (modal) {
+                modal.classList.remove('opacity-0', 'pointer-events-none');
+            }
+        };
+
+        window.closeDeleteModal = () => {
+            deleteTargetDi = null;
+            deleteTargetAi = null;
+            const modal = document.getElementById('delete-modal');
+            if (modal) {
+                modal.classList.add('opacity-0', 'pointer-events-none');
+            }
+        };
+
+        window.executeDeleteAct = () => {
+            if (deleteTargetDi !== null && deleteTargetAi !== null) {
+                window.tripData.schedule[deleteTargetDi].activities.splice(deleteTargetAi, 1);
+                saveData();
+                renderSchedule();
+            }
+            closeDeleteModal();
+        };
+
+        window.shareTrip = () => {
+            navigator.clipboard.writeText(`${window.location.origin}${window.location.pathname}?id=${currentTripId}`).then(() => {
+                const t = document.getElementById('toast');
+                document.getElementById('toast-msg').innerText = "URLをコピーしました！ ✨";
+                t.style.opacity = '1';
+                setTimeout(() => t.style.opacity = '0', 2000);
+            });
+        };
+
+        window.showToast = (msg) => {
+            const t = document.getElementById('toast');
+            document.getElementById('toast-msg').innerText = msg;
+            t.style.opacity = '1';
+            setTimeout(() => t.style.opacity = '0', 3000);
+        };
+
+
+        window.onload = init;
+    </script>
+</body>
+</html>
