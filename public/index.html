@@ -39,6 +39,10 @@
         .activity-time-input:focus { font-size: 16px; }
         .activity-time-input:invalid { box-shadow: none; }
         .activity-time-input:valid + span { display: none; }
+        /* PC(マウス操作)ではクリックしても見た目が変わらず入力可能と気づきにくいため、枠線を表示する。スマホ(タッチ)には適用しない。 */
+        @media (hover: hover) and (pointer: fine) {
+            .activity-time-input:focus { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; background-color: var(--primary-light); }
+        }
         .hotel-name-input { font-size: 12px; }
         .hotel-name-input:focus { font-size: 16px; }
         .weather-num-input { font-size: 12px; }
