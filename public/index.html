@@ -10,6 +10,10 @@
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700;&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
     <!-- SortableJS for drag & drop -->
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+    <!-- Moveable for design-mode drag/resize/rotate -->
+    <script src="https://cdn.jsdelivr.net/npm/moveable@0.53.0/dist/moveable.min.js"></script>
+    <!-- html2canvas for PNG export -->
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <style>
         :root { 
             --primary: #06b6d4; 
@@ -18,7 +22,7 @@
         }
         html {
             min-height: 100%;
-            background-color: oklch(98.4% 0.003 247.858);
+            background-color: #f8fafc;
         }
         body {
             min-height: 100vh;
@@ -71,7 +75,7 @@
             border-radius: 2rem;
             margin-bottom: 2rem;
             color: #0e7490;
-            border: 8px solid oklch(92.9% 0.013 255.508);
+            border: 8px solid #e2e8f0;
         }
 
         .btn-counter {
@@ -101,6 +105,47 @@
             from { transform: scale(0.9) translateY(10px); opacity: 0; }
             to { transform: scale(1) translateY(0); opacity: 1; }
         }
+
+        /* ---- Design mode (shiori canvas) ---- */
+        .mode-tab { padding: 0.5rem 1.25rem; border-radius: 9999px; font-size: 12px; font-weight: 800; color: #64748b; transition: all 0.2s; }
+        .mode-tab.active { background: white; color: var(--primary); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+
+        .artboard-wrap { width: 100%; max-width: 380px; margin: 0 auto 2.5rem; }
+        .artboard {
+            position: relative; width: 100%; aspect-ratio: 9 / 16;
+            border-radius: 1.5rem; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+            container-type: inline-size; container-name: artboard;
+            background: linear-gradient(160deg, #fff7ed 0%, #e0f2fe 100%);
+        }
+        .artboard-export { border-radius: 0; box-shadow: none; }
+        .artboard-header { position: relative; z-index: 1; padding: 6cqw 7cqw 2cqw; }
+        .artboard-day-label { font-size: 3.6cqw; color: #0891b2; font-weight: 900; letter-spacing: 0.15em; text-transform: uppercase; }
+        .artboard-date { font-size: 8cqw; color: #1e293b; font-weight: 900; }
+        .artboard-meta { display: flex; align-items: center; gap: 2cqw; margin-top: 2cqw; flex-wrap: wrap; }
+        .artboard-meta-chip { font-size: 3.3cqw; font-weight: 700; background: rgba(255,255,255,0.75); border-radius: 9999px; padding: 1.2cqw 3cqw; color: #475569; }
+        .artboard-free-layer { position: absolute; inset: 0; z-index: 2; }
+
+        .canvas-el { position: absolute; touch-action: none; }
+        .canvas-el-inner { width: 100%; height: 100%; }
+        .canvas-el.selected > .canvas-el-inner { outline: 2px dashed var(--primary); outline-offset: 2px; }
+        .canvas-el-activity { background: white; border-radius: 14px; border: 1px solid #f1f5f9; padding: 3.5cqw 4cqw; overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
+        .canvas-el-activity .act-time { font-size: 3.2cqw; font-weight: 900; color: #06b6d4; }
+        .canvas-el-activity .act-text { font-size: 4cqw; font-weight: 700; color: #334155; word-break: break-word; }
+        .canvas-el-image img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; display: block; }
+        .canvas-el-link { background: white; border-radius: 12px; border: 1px solid #e2e8f0; padding: 3.5cqw; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 1cqw; }
+        .canvas-el-link .link-label { font-size: 3.8cqw; font-weight: 800; color: #0e7490; }
+        .canvas-el-link .link-url { font-size: 2.8cqw; color: #94a3b8; word-break: break-all; }
+        .canvas-el-sticker { display: flex; align-items: center; justify-content: center; font-size: 100cqw; line-height: 1; }
+
+        #design-toolbar-row { display: flex; align-items: center; justify-content: center; gap: 0.5rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
+        .design-tool-btn { font-size: 11px; font-weight: 800; color: #475569; background: white; border: 1px solid #e2e8f0; border-radius: 9999px; padding: 0.4rem 0.9rem; }
+
+        #selected-el-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 5.5rem; z-index: 45; background: #1e293b; color: white; border-radius: 9999px; padding: 0.5rem 0.5rem 0.5rem 1rem; display: flex; align-items: center; gap: 0.5rem; font-size: 12px; font-weight: 700; }
+
+        #mini-modal { z-index: 60; }
+        #sticker-popover { z-index: 60; }
+        .sticker-pick-btn { font-size: 22px; padding: 0.4rem; border-radius: 0.75rem; }
+        .sticker-pick-btn:active { background: #f1f5f9; }
     </style>
 </head>
 <body>
@@ -136,6 +181,16 @@
                     <input type="date" id="end-date-input" class="date-input-el font-bold p-3 rounded-2xl border border-white bg-white shadow-md outline-none flex-1 sm:flex-none sm:w-32 text-center text-slate-600 focus:ring-2 focus:ring-cyan-300" onchange="handleDateChange()">
                 </div>
             </div>
+
+            <div class="flex items-center justify-between gap-2 mt-5">
+                <div class="flex items-center gap-1 bg-white/60 rounded-full p-1">
+                    <button id="mode-tab-input" onclick="window.setViewMode('input')" class="mode-tab active">入力</button>
+                    <button id="mode-tab-design" onclick="window.setViewMode('design')" class="mode-tab">デザイン</button>
+                </div>
+                <button onclick="window.openExportMenu()" class="flex items-center gap-1 text-[11px] font-bold text-cyan-700 bg-white/70 hover:bg-white rounded-full px-3 py-2 transition-colors">
+                    <span>📤</span><span>書き出す</span>
+                </button>
+            </div>
         </header>
 
         <main>
@@ -148,10 +203,30 @@
         <span id="toast-msg"></span>
     </div>
 
+    <!-- Hidden file input for design-mode image uploads -->
+    <input type="file" id="canvas-image-input" accept="image/*" class="hidden" onchange="window.handleImageFileSelected(event)">
+
+    <!-- Selected canvas element action bar (delete) -->
+    <div id="selected-el-bar" class="hidden">
+        <span>要素を選択中</span>
+        <button onclick="window.deleteSelectedCanvasElement()" class="bg-rose-500 rounded-full px-3 py-1">🗑 削除</button>
+    </div>
+
+    <!-- Generic small modal, reused for link-add form and export menu -->
+    <div id="mini-modal" class="hidden fixed inset-0 bg-black/30 flex items-center justify-center p-6" onclick="if(event.target===this) window.closeMiniModal()">
+        <div class="bg-white rounded-2xl p-5 w-full max-w-xs space-y-3" id="mini-modal-content"></div>
+    </div>
+
+    <!-- Sticker picker popover -->
+    <div id="sticker-popover" class="hidden fixed inset-0 bg-black/30 flex items-center justify-center p-6" onclick="if(event.target===this) window.closeStickerPopover()">
+        <div class="bg-white rounded-2xl p-4 w-full max-w-xs grid grid-cols-5 gap-1" id="sticker-popover-grid"></div>
+    </div>
+
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getFirestore, doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
         import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyAU9IyrNO7CAnx5Mur4SrGGz7esw2F3D6o",
@@ -164,6 +239,7 @@
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
         const auth = getAuth(app);
+        const storage = getStorage(app);
         const appId = 'travel-planner-v2';
 
         const urlParams = new URLSearchParams(window.location.search);
@@ -177,6 +253,14 @@
         window.tripData = null;
         let currentUser = null;
         let saveTimeout = null;
+
+        // ---- Design mode (shiori canvas) state ----
+        window.viewMode = 'input';
+        let moveableInstance = null;
+        let selectedElInfo = null; // { dIdx, elId }
+        let pendingAddDayIdx = null; // which day the image/link/sticker toolbar targets
+
+        const STICKER_ASSETS = ['🎈','🎉','📸','✈️','🌸','⭐️','💛','🍀','🌊','☕️','📍','🗺️','🍙','🎁','☀️','🌙','🧳','🚃','🍜','❤️'];
 
         const getHandleSvg = () => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="2.5" stroke-linecap="round"><line x1="4" y1="9" x2="20" y2="9"></line><line x1="4" y1="15" x2="20" y2="15"></line></svg>`;
 
@@ -321,8 +405,24 @@
                 endInput.min = startVal;
             }
 
-            renderSchedule();
+            renderCurrentView();
         }
+
+        function renderCurrentView() {
+            if (window.viewMode === 'design') {
+                renderScheduleCanvas();
+            } else {
+                renderSchedule();
+            }
+        }
+
+        window.setViewMode = (mode) => {
+            window.viewMode = mode;
+            deselectCanvasElement();
+            document.getElementById('mode-tab-input').classList.toggle('active', mode === 'input');
+            document.getElementById('mode-tab-design').classList.toggle('active', mode === 'design');
+            renderCurrentView();
+        };
 
         function renderSchedule() {
             const container = document.getElementById('schedule-container');
@@ -350,7 +450,7 @@
                 const isLinkedStay = activeStay && activeStay.originIdx < dIdx && !hotel;
 
                 return `
-                <div class="day-group border-l-[3px] border-[oklch(0.87_0.05_203.29)] pl-2 ml-2 sm:pl-4 sm:ml-4 relative">
+                <div class="day-group border-l-[3px] border-[#aedfe3] pl-2 ml-2 sm:pl-4 sm:ml-4 relative">
                     
                     <div class="flex flex-wrap justify-between items-center mb-8 gap-4">
                         <div class="flex items-center gap-3 flex-wrap">
@@ -511,6 +611,431 @@
             document.querySelectorAll('.activity-card textarea.auto-resize').forEach(ta => window.autoResizeTextarea(ta));
         }
 
+        function escapeHtml(str) {
+            return (str || '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+        }
+
+        // Lazily migrate a day's activities into freeform canvas elements (append-only; never disturbs existing manual layout)
+        // Returns { canvas, changed } so callers only persist when a migration actually happened
+        function ensureCanvasData(day) {
+            let changed = false;
+            if (!day.canvas) { day.canvas = { elements: [] }; changed = true; }
+            const elements = day.canvas.elements;
+
+            const activityIds = new Set(day.activities.map(a => a.id));
+            const filtered = elements.filter(e => e.type !== 'activity' || activityIds.has(e.refId));
+            if (filtered.length !== elements.length) changed = true;
+            day.canvas.elements = filtered;
+
+            const existingRefIds = new Set(day.canvas.elements.filter(e => e.type === 'activity').map(e => e.refId));
+            const activityEls = day.canvas.elements.filter(e => e.type === 'activity');
+            let nextY = activityEls.length > 0 ? Math.max(...activityEls.map(e => e.y + e.h)) : 0.2;
+
+            day.activities.forEach(act => {
+                if (!existingRefIds.has(act.id)) {
+                    day.canvas.elements.push({ id: `el_${act.id}`, type: 'activity', refId: act.id, x: 0.08, y: nextY, w: 0.84, h: 0.085, rotation: 0, z: day.canvas.elements.length });
+                    nextY += 0.1;
+                    changed = true;
+                }
+            });
+            return { canvas: day.canvas, changed };
+        }
+
+        function formatArtboardDate(base, add) {
+            const d = new Date(base); d.setDate(d.getDate() + add);
+            const w = ["日", "月", "火", "水", "木", "金", "土"][d.getDay()];
+            return `${d.getMonth() + 1}/${d.getDate()} (${w})`;
+        }
+
+        function renderCanvasElement(el, day) {
+            const style = `left:${el.x * 100}%; top:${el.y * 100}%; width:${el.w * 100}%; height:${el.h * 100}%; transform: rotate(${el.rotation || 0}deg); z-index:${el.z || 0};`;
+            if (el.type === 'activity') {
+                const act = day.activities.find(a => a.id === el.refId);
+                if (!act) return '';
+                return `<div class="canvas-el" data-el-id="${el.id}" style="${style}">
+                    <div class="canvas-el-inner canvas-el-activity">
+                        ${act.time ? `<div class="act-time">${escapeHtml(act.time)}</div>` : ''}
+                        <div class="act-text">${escapeHtml(act.text || 'どこに行く？')}</div>
+                    </div>
+                </div>`;
+            }
+            if (el.type === 'image') {
+                return `<div class="canvas-el" data-el-id="${el.id}" style="${style}">
+                    <div class="canvas-el-inner canvas-el-image"><img src="${el.url}" crossorigin="anonymous" draggable="false"></div>
+                </div>`;
+            }
+            if (el.type === 'link') {
+                return `<div class="canvas-el" data-el-id="${el.id}" style="${style}">
+                    <div class="canvas-el-inner canvas-el-link">
+                        <div class="link-label">🔗 ${escapeHtml(el.label || 'リンク')}</div>
+                        <div class="link-url">${escapeHtml(el.url)}</div>
+                    </div>
+                </div>`;
+            }
+            if (el.type === 'sticker') {
+                // cqw is relative to the artboard's width, not this element's own box, so scale the
+                // font-size by this element's own width/height fraction to make it fill its box.
+                const fontCqw = Math.min(el.w, el.h * (9 / 16)) * 90;
+                return `<div class="canvas-el" data-el-id="${el.id}" style="${style}">
+                    <div class="canvas-el-inner canvas-el-sticker" style="font-size:${fontCqw}cqw;">${el.asset}</div>
+                </div>`;
+            }
+            return '';
+        }
+
+        // Shared by on-screen design mode and offscreen PNG export so both stay pixel-identical
+        function renderArtboardMarkup(day, dIdx) {
+            const weather = day.weather;
+            const hotel = day.hotel;
+            const { canvas } = ensureCanvasData(day);
+            return `
+                <div class="artboard-header">
+                    <div class="artboard-day-label">Day ${dIdx + 1}</div>
+                    <div class="artboard-date">${formatArtboardDate(window.tripData.startDate, dIdx)}</div>
+                    <div class="artboard-meta">
+                        ${weather && (weather.condition || weather.high !== '' || weather.low !== '') ? `
+                            <span class="artboard-meta-chip">
+                                ${weather.condition ? getWeatherEmoji(weather.condition) + ' ' : ''}${weather.high !== '' ? weather.high + '°' : ''}${weather.low !== '' ? ' / ' + weather.low + '°' : ''}
+                            </span>` : ''}
+                        ${hotel && hotel.name ? `<span class="artboard-meta-chip">🏨 ${escapeHtml(hotel.name)}</span>` : ''}
+                    </div>
+                </div>
+                <div class="artboard-free-layer" id="free-layer-${dIdx}">
+                    ${canvas.elements.map(el => renderCanvasElement(el, day)).join('')}
+                </div>
+            `;
+        }
+
+        function renderDesignToolbarRow(dIdx) {
+            return `
+                <div id="design-toolbar-row">
+                    <button class="design-tool-btn" onclick="window.triggerAddImage(${dIdx})">🖼️ 画像を追加</button>
+                    <button class="design-tool-btn" onclick="window.openAddLinkForm(${dIdx})">🔗 リンクを追加</button>
+                    <button class="design-tool-btn" onclick="window.openStickerPopover(${dIdx})">✨ 装飾を追加</button>
+                </div>
+            `;
+        }
+
+        function renderScheduleCanvas() {
+            const container = document.getElementById('schedule-container');
+            if (!window.tripData) return;
+
+            // Migrate any un-migrated days first so we know whether a save is needed
+            const anyChanged = window.tripData.schedule.map(day => ensureCanvasData(day).changed).some(Boolean);
+
+            container.innerHTML = window.tripData.schedule.map((day, dIdx) => `
+                <div class="artboard-wrap">
+                    ${renderDesignToolbarRow(dIdx)}
+                    <div class="artboard" id="artboard-${dIdx}" data-day-idx="${dIdx}">
+                        ${renderArtboardMarkup(day, dIdx)}
+                    </div>
+                </div>
+            `).join('');
+
+            container.querySelectorAll('.canvas-el').forEach(el => {
+                el.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const dIdx = Number(el.closest('.artboard').dataset.dayIdx);
+                    selectCanvasElement(dIdx, el.dataset.elId);
+                });
+            });
+
+            if (anyChanged) saveData();
+        }
+
+        // ---- Canvas element selection / drag / resize / rotate (Moveable) ----
+
+        function getCanvasElData(dIdx, elId) {
+            return window.tripData.schedule[dIdx].canvas.elements.find(e => e.id === elId);
+        }
+
+        function updateCanvasElement(dIdx, elId, patch) {
+            const el = getCanvasElData(dIdx, elId);
+            if (!el) return;
+            Object.assign(el, patch);
+            saveData();
+        }
+
+        window.deselectCanvasElement = function() { deselectCanvasElement(); };
+
+        function deselectCanvasElement() {
+            if (moveableInstance) {
+                moveableInstance.destroy();
+                moveableInstance = null;
+            }
+            if (selectedElInfo) {
+                const prevTarget = document.querySelector(`[data-el-id="${selectedElInfo.elId}"]`);
+                if (prevTarget) prevTarget.classList.remove('selected');
+            }
+            selectedElInfo = null;
+            document.getElementById('selected-el-bar').classList.add('hidden');
+        }
+
+        function selectCanvasElement(dIdx, elId) {
+            if (selectedElInfo && selectedElInfo.elId === elId) return;
+            deselectCanvasElement();
+
+            const artboardEl = document.getElementById(`artboard-${dIdx}`);
+            const target = artboardEl.querySelector(`[data-el-id="${elId}"]`);
+            if (!target) return;
+
+            selectedElInfo = { dIdx, elId };
+            target.classList.add('selected');
+            document.getElementById('selected-el-bar').classList.remove('hidden');
+
+            let startX, startY, startW, startH;
+            let pending = null;
+
+            moveableInstance = new Moveable(artboardEl, {
+                target,
+                draggable: true,
+                resizable: true,
+                rotatable: true,
+                keepRatio: false,
+                origin: false,
+                throttleDrag: 0,
+                throttleResize: 0,
+                throttleRotate: 0,
+            });
+
+            moveableInstance
+                .on('dragStart', () => {
+                    const d = getCanvasElData(dIdx, elId);
+                    startX = d.x; startY = d.y;
+                    pending = null;
+                })
+                .on('drag', ({ target, beforeTranslate }) => {
+                    const rect = artboardEl.getBoundingClientRect();
+                    const nx = startX + beforeTranslate[0] / rect.width;
+                    const ny = startY + beforeTranslate[1] / rect.height;
+                    target.style.left = (nx * 100) + '%';
+                    target.style.top = (ny * 100) + '%';
+                    pending = { x: nx, y: ny };
+                })
+                .on('dragEnd', () => {
+                    if (pending) updateCanvasElement(dIdx, elId, pending);
+                    pending = null;
+                })
+                .on('resizeStart', () => {
+                    const d = getCanvasElData(dIdx, elId);
+                    startX = d.x; startY = d.y; startW = d.w; startH = d.h;
+                    pending = null;
+                })
+                .on('resize', ({ target, width, height, drag }) => {
+                    const rect = artboardEl.getBoundingClientRect();
+                    const nw = Math.max(0.03, width / rect.width);
+                    const nh = Math.max(0.02, height / rect.height);
+                    const nx = startX + drag.beforeTranslate[0] / rect.width;
+                    const ny = startY + drag.beforeTranslate[1] / rect.height;
+                    target.style.width = (nw * 100) + '%';
+                    target.style.height = (nh * 100) + '%';
+                    target.style.left = (nx * 100) + '%';
+                    target.style.top = (ny * 100) + '%';
+                    pending = { x: nx, y: ny, w: nw, h: nh };
+                })
+                .on('resizeEnd', () => {
+                    if (pending) updateCanvasElement(dIdx, elId, pending);
+                    pending = null;
+                })
+                .on('rotateStart', () => { pending = null; })
+                .on('rotate', ({ target, beforeRotate }) => {
+                    target.style.transform = `rotate(${beforeRotate}deg)`;
+                    pending = { rotation: beforeRotate };
+                })
+                .on('rotateEnd', () => {
+                    if (pending) updateCanvasElement(dIdx, elId, pending);
+                    pending = null;
+                });
+        }
+
+        window.deleteSelectedCanvasElement = function() {
+            if (!selectedElInfo) return;
+            const { dIdx, elId } = selectedElInfo;
+            const day = window.tripData.schedule[dIdx];
+            day.canvas.elements = day.canvas.elements.filter(e => e.id !== elId);
+            deselectCanvasElement();
+            saveData();
+            renderScheduleCanvas();
+        };
+
+        // Deselect when tapping the artboard background (but not a Moveable control handle, which lives outside the artboard in the DOM)
+        document.addEventListener('click', (e) => {
+            if (window.viewMode !== 'design' || !selectedElInfo) return;
+            if (e.target.closest('.moveable-control-box') || e.target.closest('.canvas-el') || e.target.closest('#selected-el-bar')) return;
+            deselectCanvasElement();
+        });
+
+        // ---- Adding image / link / sticker elements ----
+
+        function addCanvasElementAndSelect(dIdx, element) {
+            const day = window.tripData.schedule[dIdx];
+            if (!day.canvas) day.canvas = { elements: [] };
+            element.z = day.canvas.elements.length;
+            day.canvas.elements.push(element);
+            saveData();
+            renderScheduleCanvas();
+            selectCanvasElement(dIdx, element.id);
+        }
+
+        window.triggerAddImage = function(dIdx) {
+            pendingAddDayIdx = dIdx;
+            document.getElementById('canvas-image-input').value = '';
+            document.getElementById('canvas-image-input').click();
+        };
+
+        window.handleImageFileSelected = async function(event) {
+            const file = event.target.files && event.target.files[0];
+            const dIdx = pendingAddDayIdx;
+            if (!file || dIdx === null) return;
+            if (file.size > 8 * 1024 * 1024) {
+                showToast("画像サイズは8MB以下にしてください");
+                return;
+            }
+            showToast("画像をアップロード中…");
+            try {
+                const elId = `el_img_${Date.now()}`;
+                const storagePath = `trips/${currentTripId}/${elId}`;
+                const storageRef = ref(storage, storagePath);
+                await uploadBytes(storageRef, file);
+                const url = await getDownloadURL(storageRef);
+                addCanvasElementAndSelect(dIdx, { id: elId, type: 'image', url, x: 0.2, y: 0.35, w: 0.6, h: 0.3, rotation: 0 });
+            } catch (e) {
+                console.error("Image upload error:", e);
+                showToast("画像のアップロードに失敗しました");
+            }
+        };
+
+        window.openAddLinkForm = function(dIdx) {
+            pendingAddDayIdx = dIdx;
+            document.getElementById('mini-modal-content').innerHTML = `
+                <h3 class="font-black text-slate-700 text-sm mb-1">リンクを追加</h3>
+                <input type="url" id="link-form-url" placeholder="https://..." class="input-field w-full rounded-xl text-sm">
+                <input type="text" id="link-form-label" placeholder="ラベル(任意)" class="input-field w-full rounded-xl text-sm">
+                <div class="flex gap-2 pt-1">
+                    <button onclick="window.closeMiniModal()" class="flex-1 py-2 rounded-xl bg-slate-100 text-slate-500 font-bold text-sm">キャンセル</button>
+                    <button onclick="window.submitLinkForm()" class="flex-1 py-2 rounded-xl bg-cyan-500 text-white font-bold text-sm">追加</button>
+                </div>
+            `;
+            document.getElementById('mini-modal').classList.remove('hidden');
+        };
+
+        window.submitLinkForm = function() {
+            const url = document.getElementById('link-form-url').value.trim();
+            const label = document.getElementById('link-form-label').value.trim();
+            if (!url) { showToast("URLを入力してください"); return; }
+            const dIdx = pendingAddDayIdx;
+            window.closeMiniModal();
+            addCanvasElementAndSelect(dIdx, { id: `el_link_${Date.now()}`, type: 'link', url, label, x: 0.15, y: 0.4, w: 0.7, h: 0.12, rotation: 0 });
+        };
+
+        window.closeMiniModal = function() {
+            document.getElementById('mini-modal').classList.add('hidden');
+        };
+
+        window.openStickerPopover = function(dIdx) {
+            pendingAddDayIdx = dIdx;
+            document.getElementById('sticker-popover-grid').innerHTML = STICKER_ASSETS.map(s =>
+                `<button class="sticker-pick-btn" onclick="window.pickSticker('${s}')">${s}</button>`
+            ).join('');
+            document.getElementById('sticker-popover').classList.remove('hidden');
+        };
+
+        window.pickSticker = function(asset) {
+            const dIdx = pendingAddDayIdx;
+            window.closeStickerPopover();
+            addCanvasElementAndSelect(dIdx, { id: `el_sticker_${Date.now()}`, type: 'sticker', asset, x: 0.4, y: 0.42, w: 0.18, h: 0.18, rotation: 0 });
+        };
+
+        window.closeStickerPopover = function() {
+            document.getElementById('sticker-popover').classList.add('hidden');
+        };
+
+        // ---- PNG export (per-day and whole-trip) ----
+        // Built from tripData directly (via renderArtboardMarkup), not by cloning the live DOM,
+        // so export works regardless of whether the user is currently in design mode.
+
+        function sanitizeFilename(name) {
+            return ((name || '').replace(/[\\/:*?"<>|]/g, '_').trim() || '旅のしおり').slice(0, 60);
+        }
+
+        function waitForImages(root) {
+            const imgs = Array.from(root.querySelectorAll('img'));
+            return Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => { img.onload = img.onerror = res; })));
+        }
+
+        function downloadCanvasAsPng(canvas, filename) {
+            return new Promise(resolve => {
+                canvas.toBlob(blob => {
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url; a.download = filename;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => { URL.revokeObjectURL(url); resolve(); }, 200);
+                }, 'image/png');
+            });
+        }
+
+        function buildExportArtboardNode(day, dIdx) {
+            const node = document.createElement('div');
+            node.className = 'artboard artboard-export';
+            node.style.cssText = 'width:1080px; height:1920px; flex-shrink:0;';
+            node.innerHTML = renderArtboardMarkup(day, dIdx);
+            return node;
+        }
+
+        async function renderArtboardToCanvas(day, dIdx) {
+            const offscreenWrap = document.createElement('div');
+            offscreenWrap.style.cssText = 'position:fixed; left:-99999px; top:0;';
+            const node = buildExportArtboardNode(day, dIdx);
+            offscreenWrap.appendChild(node);
+            document.body.appendChild(offscreenWrap);
+            await waitForImages(node);
+            const canvas = await html2canvas(node, { width: 1080, height: 1920, scale: 1, useCORS: true, backgroundColor: '#ffffff' });
+            document.body.removeChild(offscreenWrap);
+            return canvas;
+        }
+
+        window.openExportMenu = function() {
+            document.getElementById('mini-modal-content').innerHTML = `
+                <h3 class="font-black text-slate-700 text-sm mb-1">しおり画像を書き出す</h3>
+                <button onclick="window.closeMiniModal(); window.exportPerDay();" class="w-full py-3 rounded-xl bg-cyan-500 text-white font-bold text-sm">1日ずつ書き出す</button>
+                <button onclick="window.closeMiniModal(); window.exportWholeTrip();" class="w-full py-3 rounded-xl bg-slate-700 text-white font-bold text-sm">全体を1枚(スクロール)で書き出す</button>
+                <button onclick="window.closeMiniModal()" class="w-full py-2 rounded-xl bg-slate-100 text-slate-500 font-bold text-sm">キャンセル</button>
+            `;
+            document.getElementById('mini-modal').classList.remove('hidden');
+        };
+
+        window.exportPerDay = async function() {
+            if (!window.tripData) return;
+            showToast("画像を書き出しています…");
+            const title = sanitizeFilename(window.tripData.title);
+            for (let i = 0; i < window.tripData.schedule.length; i++) {
+                const canvas = await renderArtboardToCanvas(window.tripData.schedule[i], i);
+                await downloadCanvasAsPng(canvas, `${title}_Day${i + 1}.png`);
+                await new Promise(r => setTimeout(r, 300));
+            }
+        };
+
+        window.exportWholeTrip = async function() {
+            if (!window.tripData) return;
+            showToast("画像を書き出しています…");
+            const title = sanitizeFilename(window.tripData.title);
+            const n = window.tripData.schedule.length;
+            const offscreenWrap = document.createElement('div');
+            offscreenWrap.style.cssText = 'position:fixed; left:-99999px; top:0;';
+            const stack = document.createElement('div');
+            stack.style.cssText = 'width:1080px; display:flex; flex-direction:column;';
+            window.tripData.schedule.forEach((day, i) => stack.appendChild(buildExportArtboardNode(day, i)));
+            offscreenWrap.appendChild(stack);
+            document.body.appendChild(offscreenWrap);
+            await waitForImages(stack);
+            const canvas = await html2canvas(stack, { width: 1080, height: 1920 * n, scale: 1, useCORS: true, backgroundColor: '#ffffff' });
+            document.body.removeChild(offscreenWrap);
+            await downloadCanvasAsPng(canvas, `${title}_全体.png`);
+        };
+
         window.autoResizeTextarea = (el) => {
             el.style.height = '';
             el.style.height = el.scrollHeight + 'px';
@@ -539,7 +1064,7 @@
             return `
                 <div class="flex flex-col">
                     <span class="text-cyan-500 text-[13px] font-black tracking-widest uppercase mb-0.5">Day ${add+1}</span>
-                    <span class="text-xl font-black text-slate-800">${d.getMonth()+1}/${d.getDate()} <span class="text-sm" style="color: oklch(55.4% 0.046 257.417)">(${w})</span></span>
+                    <span class="text-xl font-black text-slate-800">${d.getMonth()+1}/${d.getDate()} <span class="text-sm" style="color: #62748e">(${w})</span></span>
                 </div>
             `;
         }
