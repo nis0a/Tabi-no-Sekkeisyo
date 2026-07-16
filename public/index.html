@@ -534,12 +534,14 @@
 
         function formatDayLabel(base, add) {
             const d = new Date(base); d.setDate(d.getDate() + add);
-            const w = ["日", "月", "火", "水", "木", "金", "土"][d.getDay()];
+            const dow = d.getDay();
+            const w = ["日", "月", "火", "水", "木", "金", "土"][dow];
+            const wColor = dow === 6 ? "oklch(70.7% 0.165 254.624)" : dow === 0 ? "oklch(81% 0.117 11.638)" : "oklch(55.4% 0.046 257.417)";
             // Day text size increased to 13px, Date text size increased to 2xl (24px)
             return `
                 <div class="flex flex-col">
                     <span class="text-cyan-500 text-[13px] font-black tracking-widest uppercase mb-0.5">Day ${add+1}</span>
-                    <span class="text-xl font-black text-slate-800">${d.getMonth()+1}/${d.getDate()} <span class="text-sm" style="color: oklch(55.4% 0.046 257.417)">(${w})</span></span>
+                    <span class="text-xl font-black text-slate-800">${d.getMonth()+1}/${d.getDate()} <span class="text-sm" style="color: ${wColor}">(${w})</span></span>
                 </div>
             `;
         }
