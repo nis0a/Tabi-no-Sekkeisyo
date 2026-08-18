@@ -57,7 +57,7 @@
         .activity-content-row { align-items: center; }
         .activity-card.is-multiline .activity-main-row,
         .activity-card.is-multiline .activity-content-row { align-items: flex-start; }
-        .activity-time-input { background-color: #ffffff; min-width: 4.5rem; font-size: 13px; }
+        .activity-time-input { background-color: #ffffff; min-width: 1rem; font-size: 13px; }
         .activity-time-input:focus { font-size: 16px; }
         .activity-time-input:invalid { box-shadow: none; }
         .activity-time-input:focus + span,
@@ -115,6 +115,12 @@
             from { transform: scale(0.9) translateY(10px); opacity: 0; }
             to { transform: scale(1) translateY(0); opacity: 1; }
         }
+
+        .link-btn { color: #cbd5e1; transition: color 0.15s; flex-shrink: 0; }
+        .link-btn:hover { color: #06b6d4; }
+        .link-btn.has-link { color: #06b6d4; }
+        .inline-link { color: #0891b2; text-decoration: underline; }
+        .inline-link:hover { color: #0e7490; }
     </style>
 </head>
 <body>
@@ -125,7 +131,7 @@
     </div>
 
     <div id="app" class="max-w-2xl mx-auto p-4 relative z-10">
-        <header class="p-6" onclick="event.stopPropagation()">
+        <header class="p-4 sm:p-6" onclick="event.stopPropagation()">
             <div class="flex justify-between items-center mb-4">
                 <div id="id-display" class="text-[10px] text-cyan-600/70 font-mono tracking-tighter"></div>
                 <!-- Copy Button (No shadow - Subtle inline action) -->
@@ -145,9 +151,9 @@
                 <label class="block font-extrabold uppercase tracking-widest ml-1 text-[10px] text-cyan-600/80">Trip Dates</label>
                 <!-- Date Picker UI - Left aligned on PC, full-width on mobile -->
                 <div class="flex items-center gap-3 w-full sm:w-auto">
-                    <input type="date" id="start-date-input" class="date-input-el font-bold p-3 rounded-2xl border border-white bg-white shadow-md outline-none flex-1 sm:flex-none sm:w-32 text-center text-slate-600 focus:ring-2 focus:ring-cyan-300" onchange="handleDateChange()">
-                    <div class="w-4 h-[3px] bg-white flex-shrink-0"></div>
-                    <input type="date" id="end-date-input" class="date-input-el font-bold p-3 rounded-2xl border border-white bg-white shadow-md outline-none flex-1 sm:flex-none sm:w-32 text-center text-slate-600 focus:ring-2 focus:ring-cyan-300" onchange="handleDateChange()">
+                    <input type="date" id="start-date-input" class="date-input-el font-bold p-2 sm:p-3 rounded-2xl border border-white bg-white shadow-md outline-none flex-1 min-w-0 sm:flex-none sm:w-32 text-center text-slate-600 focus:ring-2 focus:ring-cyan-300" onchange="handleDateChange()">
+                    <div class="hidden sm:block w-4 h-[3px] bg-white flex-shrink-0"></div>
+                    <input type="date" id="end-date-input" class="date-input-el font-bold p-2 sm:p-3 rounded-2xl border border-white bg-white shadow-md outline-none flex-1 min-w-0 sm:flex-none sm:w-32 text-center text-slate-600 focus:ring-2 focus:ring-cyan-300" onchange="handleDateChange()">
                 </div>
             </div>
         </header>
@@ -160,6 +166,31 @@
     <!-- Alert / Toast Message (No shadow - Read-only element) -->
     <div id="toast" class="fixed bottom-10 left-1/2 transform -translate-x-1/2 bg-white border border-rose-500 text-rose-600 px-8 py-3.5 rounded-full opacity-0 pointer-events-none transition-all duration-300 z-50 text-[11px] font-bold shadow-none">
         <span id="toast-msg"></span>
+    </div>
+
+    <!-- Confirm Dialog (shared for destructive actions) -->
+    <div id="confirm-dialog" class="fixed inset-0 bg-slate-900/40 flex items-center justify-center p-6 z-[70] opacity-0 pointer-events-none transition-opacity duration-200">
+        <div class="bg-white rounded-2xl shadow-xl p-6 max-w-xs w-full text-center">
+            <p id="confirm-dialog-msg" class="text-[13px] font-bold text-slate-600 mb-5 leading-relaxed"></p>
+            <div class="flex gap-3">
+                <button id="confirm-dialog-cancel" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-500 text-[12px] font-bold hover:bg-slate-200 transition-colors">キャンセル</button>
+                <button id="confirm-dialog-ok" class="flex-1 py-2.5 rounded-xl bg-rose-500 text-white text-[12px] font-bold hover:bg-rose-600 transition-colors">削除する</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Link URL Dialog -->
+    <div id="link-modal" class="fixed inset-0 bg-slate-900/40 flex items-center justify-center p-6 z-[70] opacity-0 pointer-events-none transition-opacity duration-200">
+        <div class="bg-white rounded-2xl shadow-xl p-6 max-w-sm w-full" onclick="event.stopPropagation()">
+            <h3 id="link-modal-title" class="text-[15px] font-black text-slate-800 mb-1">リンクを設定</h3>
+            <p class="text-[11px] text-slate-400 mb-4">URLを入力してください（1件のみ）</p>
+            <input type="url" id="link-modal-url" placeholder="https://example.com" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-[16px] outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100 mb-4">
+            <div class="flex gap-2">
+                    <button id="link-modal-cancel" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-500 text-[13px] font-bold hover:bg-slate-200 transition-colors">キャンセル</button>
+                    <button id="link-modal-remove" class="hidden flex-1 py-2.5 rounded-xl bg-rose-50 text-rose-500 text-[13px] font-bold hover:bg-rose-100 transition-colors">削除</button>
+                    <button id="link-modal-save" class="flex-1 py-2.5 rounded-xl bg-cyan-500 text-white text-[13px] font-bold hover:bg-cyan-600 transition-colors">保存</button>
+            </div>
+        </div>
     </div>
 
     <script type="module">
@@ -193,6 +224,37 @@
         let saveTimeout = null;
 
         const getHandleSvg = () => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="2.5" stroke-linecap="round"><line x1="4" y1="9" x2="20" y2="9"></line><line x1="4" y1="15" x2="20" y2="15"></line></svg>`;
+
+        const getLinkSvg = () => `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`;
+
+        let linkModalContext = null;
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function escapeAttr(str) {
+            return escapeHtml(str);
+        }
+
+        function normalizeUrl(url) {
+            const trimmed = String(url ?? '').trim();
+            if (!trimmed) return '';
+            if (/^https?:\/\//i.test(trimmed)) return trimmed;
+            return 'https://' + trimmed;
+        }
+
+        function renderExternalLink(name, url, className) {
+            const safeUrl = normalizeUrl(url);
+            const safeName = escapeHtml(name);
+            if (!safeUrl) return `<span class="${className}">${safeName}</span>`;
+            return `<a href="${escapeAttr(safeUrl)}" target="_blank" rel="noopener noreferrer" class="${className} inline-link">${safeName}</a>`;
+        }
+
 
         const WEATHER_CONDITIONS = [
             { key: 'sunny', emoji: '☀️', label: '晴れ' },
@@ -402,9 +464,10 @@
                             ${hotel ? (isEditingHotel ? `
                                 <div class="flex flex-col gap-2">
                                     <!-- Editing state (Has shadow - Active interactive component) -->
-                                    <div id="hotel-container-${dIdx}" class="flex items-center gap-4 bg-white border ${hasConflict ? 'border-rose-400 bg-rose-50/50' : 'border-cyan-300'} rounded-2xl p-2 pr-4 shadow-lg shadow-cyan-100/50 animate-popIn">
-                                        <input type="text" id="hotel-name-${dIdx}" value="${hotel.name}" oninput="window.updateHotelLive(${dIdx}, 'name', this.value)" 
+                                    <div id="hotel-container-${dIdx}" class="flex items-center gap-2 bg-white border ${hasConflict ? 'border-rose-400 bg-rose-50/50' : 'border-cyan-300'} rounded-2xl p-2 pr-3 shadow-lg shadow-cyan-100/50 animate-popIn">
+                                        <input type="text" id="hotel-name-${dIdx}" value="${escapeAttr(hotel.name)}" oninput="window.updateHotelLive(${dIdx}, 'name', this.value)" 
                                             class="hotel-name-input font-bold ${hasConflict ? 'text-rose-700' : 'text-cyan-600'} outline-none w-36 bg-transparent ml-2" placeholder="宿泊先を入力">
+                                        <button type="button" onclick="window.openLinkModal('hotel', ${dIdx})" class="link-btn p-1.5 ${hotel.url ? 'has-link' : ''}" title="リンクを設定">${getLinkSvg()}</button>
                                         <div class="flex items-center gap-2 bg-cyan-50/50 p-1 rounded-xl">
                                             <button onclick="changeNights(${dIdx}, -1)" class="btn-counter shadow-sm active:scale-95 transition-all">-</button>
                                             <span class="text-[11px] font-black text-cyan-500 min-w-[24px] text-center">${hotel.nights}泊</span>
@@ -418,14 +481,15 @@
                                             <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6h16Z"/></svg>
                                         </button>
                                     </div>
-                                    <p id="hotel-error-${dIdx}" class="text-[10px] text-rose-500 font-bold ml-2 ${hasConflict ? '' : 'hidden'}">登録済みホテルと日程が競合しています。日程・泊数を確認してください。</p>
+                                    <p id="hotel-error-${dIdx}" class="text-[10px] text-rose-500 font-bold ml-2 ${hasConflict ? '' : 'hidden'}">登録済みホテルと日程が競合してるよ。日程・泊数を確認してね。</p>
                                 </div>
                             ` : `
                                 <!-- Saved State (No shadow - Static Display, hover handles secondary actions) -->
                                 <div class="flex items-center gap-3 bg-white border ${hasConflict ? 'border-rose-300 bg-rose-50/30' : 'border-slate-100'} rounded-2xl px-4 py-2 shadow-none hover:border-cyan-200 transition-all group">
-                                    <span class="text-[12px] font-bold ${hasConflict ? 'text-rose-700' : 'text-slate-600'}">${hotel.name || '宿泊先未設定'}</span>
+                                    ${renderExternalLink(hotel.name || '宿泊先未設定', hotel.url, `text-[12px] font-bold ${hasConflict ? 'text-rose-700' : 'text-slate-600'}`)}
                                     <span class="text-[11px] ${hasConflict ? 'text-rose-500 bg-rose-100/50' : 'text-cyan-500 bg-cyan-50'} font-bold px-2 py-0.5 rounded-md">${hotel.nights}泊</span>
                                     <div class="flex items-center gap-1 border-l border-slate-100 pl-2">
+                                        ${hotel.url ? `<button type="button" onclick="window.openLinkModal('hotel', ${dIdx})" class="link-btn has-link p-1" title="リンクを編集">${getLinkSvg()}</button>` : `<button type="button" onclick="window.openLinkModal('hotel', ${dIdx})" class="link-btn p-1 opacity-0 group-hover:opacity-100 transition-opacity" title="リンクを設定">${getLinkSvg()}</button>`}
                                         <!-- Edit button (Shadow-sm on interactive icon button) -->
                                         <button onclick="toggleHotelEdit(${dIdx}, true)" class="p-1 text-slate-300 hover:text-cyan-500 transition-colors">
                                             <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
@@ -455,10 +519,10 @@
                         ${day.activities.map((act, aIdx) => `
                             <!-- Activity list item (No shadow - Group container) -->
                             <div class="activity-card py-3 group relative rounded-2xl bg-white w-full shadow-none" data-id="${act.id}">
-                                <div class="activity-main-row flex gap-2 w-full">
-                                    <div class="drag-handle pl-2 pr-1 py-2 opacity-60 flex-shrink-0">${getHandleSvg()}</div>
+                                <div class="activity-main-row flex w-full">
+                                    <div class="drag-handle pl-2 pr-1 py-2 opacity-60 flex-shrink-0 mr-2">${getHandleSvg()}</div>
                                     <!-- Time picker (required + :invalid trick shows a --:-- overlay reliably on mobile, where an empty time input renders blank instead of the placeholder dashes) -->
-                                    <div class="relative flex-shrink-0">
+                                    <div class="relative flex-shrink-0 mr-1">
                                         <input type="time" id="act-time-${dIdx}-${aIdx}" value="${act.time || ''}" required
                                             oninput="window.updateActTimeLive(${dIdx}, ${aIdx}, this.value)"
                                             onblur="window.onTimeInputBlur()"
@@ -467,7 +531,14 @@
                                     </div>
                                     <div class="flex-1 min-w-0">
                                         <div class="activity-content-row flex gap-2 w-full">
-                                            <textarea id="act-text-${dIdx}-${aIdx}" rows="1" oninput="window.autoResizeTextarea(this); window.updateActLive(${dIdx}, ${aIdx}, 'text', this.value)" onblur="window.flushSave()" placeholder="どこに行く？" class="auto-resize flex-1 min-w-0 bg-white text-[16px] font-bold text-slate-700 outline-none break-words">${act.text}</textarea>
+                                            ${act.url && !act.isEditingText ? `
+                                                <div class="flex-1 min-w-0 flex items-center gap-1">
+                                                    ${renderExternalLink(act.text || '（予定）', act.url, 'text-[16px] font-bold text-slate-700 break-words')}
+                                                </div>
+                                            ` : `
+                                                <textarea id="act-text-${dIdx}-${aIdx}" rows="1" oninput="window.autoResizeTextarea(this); window.updateActLive(${dIdx}, ${aIdx}, 'text', this.value)" onblur="window.onActTextBlur(${dIdx}, ${aIdx})" placeholder="どこに行く？" class="auto-resize flex-1 min-w-0 bg-white text-[16px] font-bold text-slate-700 outline-none break-words">${escapeHtml(act.text)}</textarea>
+                                            `}
+                                            <button type="button" onclick="window.openLinkModal('activity', ${dIdx}, ${aIdx})" class="link-btn p-1 ${act.url ? 'has-link' : ''}" title="${act.url ? 'リンクを編集' : 'リンクを設定'}">${getLinkSvg()}</button>
                                             <button onclick="toggleNote(${dIdx}, ${aIdx})" class="flex items-center gap-0.5 text-[10px] font-bold ${act.note ? 'text-cyan-500' : 'text-slate-300'} transition-colors whitespace-nowrap flex-shrink-0">
                                                 <span>Memo</span>
                                                 <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" class="transition-transform ${act.showNote ? 'rotate-180' : ''}"><path d="M7 10l5 5 5-5z"/></svg>
@@ -478,7 +549,7 @@
                                 </div>
                                 <!-- Expanded textarea (Rounded-lg, symmetric, smaller radius) -->
                                 <div class="${act.showNote ? 'flex' : 'hidden'} mt-3 pl-6 pr-1 w-full items-start gap-2">
-                                    <textarea id="act-note-${dIdx}-${aIdx}" rows="1" oninput="window.autoResizeTextarea(this); window.updateActLive(${dIdx}, ${aIdx}, 'note', this.value)" onblur="window.flushSave()" placeholder="詳細メモ" class="act-note-input auto-resize bg-white border border-slate-100 p-3 text-slate-500 outline-none rounded-lg flex-1 min-w-0 border-l-2 border-cyan-200 box-border shadow-inner">${act.note}</textarea>
+                                    <textarea id="act-note-${dIdx}-${aIdx}" rows="1" oninput="window.autoResizeTextarea(this); window.updateActLive(${dIdx}, ${aIdx}, 'note', this.value)" onblur="window.flushSave()" placeholder="詳細メモ" class="act-note-input auto-resize bg-white border border-slate-100 p-3 text-slate-500 outline-none rounded-lg flex-1 min-w-0 border-l-2 border-cyan-200 box-border shadow-inner">${escapeHtml(act.note)}</textarea>
                                     <button onclick="window.clearNote(${dIdx}, ${aIdx})" class="text-slate-300 hover:text-rose-400 p-1.5 mt-1 flex-shrink-0" title="メモを削除">
                                         <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6h16Z"/></svg>
                                     </button>
@@ -522,7 +593,15 @@
                 }
             }
 
-            document.querySelectorAll('.activity-card textarea.auto-resize').forEach(ta => window.autoResizeTextarea(ta));
+            // The Tailwind Play CDN (cdn.tailwindcss.com) generates utility CSS at runtime via a
+            // MutationObserver, which fires asynchronously after this innerHTML assignment. Any
+            // utility class appearing here for the first time (e.g. only used inside schedule
+            // cards, never in the static header) isn't styled yet at this exact point, so measuring
+            // scrollHeight synchronously can freeze textareas one line short. Deferring a frame lets
+            // Tailwind's injected stylesheet catch up before we measure.
+            requestAnimationFrame(() => {
+                document.querySelectorAll('.activity-card textarea.auto-resize').forEach(ta => window.autoResizeTextarea(ta));
+            });
         }
 
         window.autoResizeTextarea = (el) => {
@@ -560,18 +639,24 @@
             `;
         }
 
+        // An activity counts as "filled in" if it has a title or a memo, and thus needs a confirm before deletion
+        function activityHasContent(act) {
+            return (act.text && act.text.trim() !== '') || (act.note && act.note.trim() !== '');
+        }
+
         window.handleDateChange = () => {
-            const start = document.getElementById('start-date-input').value;
+            const startInput = document.getElementById('start-date-input');
             const endInput = document.getElementById('end-date-input');
+            const start = startInput.value;
             let end = endInput.value;
 
             if (start) {
                 // Set the min attribute of the end date input to the selected start date
                 endInput.min = start;
-                
+
                 // If end date is currently before start date, show a toast and reset it to match the start date
                 if (end && new Date(end) < new Date(start)) {
-                    showToast("開始日より後の日程を選択してください");
+                    showToast("開始日より後の日程を選択してね。");
                     endInput.value = start;
                     end = start;
                 }
@@ -579,15 +664,35 @@
 
             if (!start || !end) return;
             const diff = Math.ceil(Math.abs(new Date(end) - new Date(start)) / (1000 * 60 * 60 * 24)) + 1;
-            const schedule = [...window.tripData.schedule];
-            if (diff > schedule.length) { for (let i = schedule.length; i < diff; i++) schedule.push({ id: Date.now() + i, activities: [], hotel: null, weather: null }); } 
-            else if (diff < schedule.length) schedule.splice(diff);
-            window.tripData.schedule = schedule;
-            saveData();
+            const oldSchedule = window.tripData.schedule;
+
+            const applyDateChange = () => {
+                const schedule = [...oldSchedule];
+                if (diff > schedule.length) { for (let i = schedule.length; i < diff; i++) schedule.push({ id: Date.now() + i, activities: [], hotel: null, weather: null }); }
+                else if (diff < schedule.length) schedule.splice(diff);
+                window.tripData.schedule = schedule;
+                saveData();
+            };
+
+            if (diff < oldSchedule.length && oldSchedule.slice(diff).some(day => day.activities.some(activityHasContent))) {
+                window.showConfirmDialog(
+                    "日程を短くすると、入力済みの予定が削除されるけど、大丈夫？",
+                    applyDateChange,
+                    () => {
+                        // Revert the inputs to the last saved dates since the shortening was cancelled
+                        startInput.value = window.tripData.startDate || '';
+                        endInput.value = window.tripData.endDate || '';
+                        if (window.tripData.startDate) endInput.min = window.tripData.startDate;
+                    }
+                );
+                return;
+            }
+
+            applyDateChange();
         };
 
         window.addAct = (i) => {
-            window.tripData.schedule[i].activities.push({ id: Date.now(), text: "", time: "", note: "", showNote: false });
+            window.tripData.schedule[i].activities.push({ id: Date.now(), text: "", time: "", note: "", showNote: false, url: "", isEditingText: false });
             renderSchedule();
             saveData();
         };
@@ -605,6 +710,15 @@
             renderSchedule();
         };
 
+        window.onActTextBlur = (di, ai) => {
+            window.flushSave();
+            const act = window.tripData.schedule[di].activities[ai];
+            if (act.url) {
+                act.isEditingText = false;
+                renderSchedule();
+            }
+        };
+
         window.toggleNote = (di, ai) => { window.tripData.schedule[di].activities[ai].showNote = !window.tripData.schedule[di].activities[ai].showNote; renderSchedule(); };
         window.clearNote = (di, ai) => {
             window.tripData.schedule[di].activities[ai].note = "";
@@ -612,7 +726,7 @@
             saveData();
             renderSchedule();
         };
-        window.addHotel = (di) => { window.tripData.schedule[di].hotel = { name: "", nights: 1, isEditing: true }; renderSchedule(); };
+        window.addHotel = (di) => { window.tripData.schedule[di].hotel = { name: "", nights: 1, isEditing: true, url: "" }; renderSchedule(); };
         
         // Custom interactive hotel edit update that directly updates DOM instead of causing general re-renders
         window.updateHotelLive = (di, k, v) => {
@@ -726,15 +840,24 @@
         });
 
         window.confirmDeleteAct = (di, ai) => {
-            window.tripData.schedule[di].activities.splice(ai, 1);
-            saveData();
-            renderSchedule();
+            const act = window.tripData.schedule[di].activities[ai];
+            const doDelete = () => {
+                window.tripData.schedule[di].activities.splice(ai, 1);
+                saveData();
+                renderSchedule();
+            };
+
+            if (activityHasContent(act)) {
+                window.showConfirmDialog("この予定を削除する？入力した内容は元に戻せないよ🫧", doDelete);
+            } else {
+                doDelete();
+            }
         };
 
         window.shareTrip = () => {
             navigator.clipboard.writeText(`${window.location.origin}${window.location.pathname}?id=${currentTripId}`).then(() => {
                 const t = document.getElementById('toast');
-                document.getElementById('toast-msg').innerText = "URLをコピーしました！ ✨";
+                document.getElementById('toast-msg').innerText = "URLをコピーしたよ！ ✨";
                 t.style.opacity = '1';
                 setTimeout(() => t.style.opacity = '0', 2000);
             });
@@ -747,6 +870,78 @@
             setTimeout(() => t.style.opacity = '0', 3000);
         };
 
+        // Generic confirm dialog for destructive actions; onCancel is optional (backdrop click / Cancel button both trigger it)
+        window.showConfirmDialog = (message, onConfirm, onCancel) => {
+            const dialog = document.getElementById('confirm-dialog');
+            document.getElementById('confirm-dialog-msg').innerText = message;
+            dialog.classList.remove('opacity-0', 'pointer-events-none');
+
+            const close = () => dialog.classList.add('opacity-0', 'pointer-events-none');
+
+            dialog.onclick = (e) => {
+                if (e.target === dialog) { close(); if (onCancel) onCancel(); }
+            };
+            document.getElementById('confirm-dialog-ok').onclick = () => { close(); if (onConfirm) onConfirm(); };
+            document.getElementById('confirm-dialog-cancel').onclick = () => { close(); if (onCancel) onCancel(); };
+        };
+
+        window.closeLinkModal = () => {
+            linkModalContext = null;
+            document.getElementById('link-modal').classList.add('opacity-0', 'pointer-events-none');
+        };
+
+        window.openLinkModal = (type, di, ai = null) => {
+            linkModalContext = { type, di, ai };
+            let currentUrl = '';
+            let title = 'リンクを設定';
+            if (type === 'hotel') {
+                currentUrl = window.tripData.schedule[di].hotel?.url || '';
+                title = '宿泊先のリンク';
+            } else if (type === 'activity') {
+                currentUrl = window.tripData.schedule[di].activities[ai]?.url || '';
+                title = '予定のリンク';
+            }
+            document.getElementById('link-modal-title').innerText = title;
+            document.getElementById('link-modal-url').value = currentUrl;
+            document.getElementById('link-modal-remove').classList.toggle('hidden', !currentUrl);
+            document.getElementById('link-modal').classList.remove('opacity-0', 'pointer-events-none');
+            document.getElementById('link-modal-url').focus();
+        };
+
+        window.saveLinkModal = () => {
+            if (!linkModalContext) return;
+            const url = normalizeUrl(document.getElementById('link-modal-url').value);
+            const { type, di, ai } = linkModalContext;
+
+            if (type === 'hotel') window.tripData.schedule[di].hotel.url = url;
+            if (type === 'activity') {
+                window.tripData.schedule[di].activities[ai].url = url;
+                if (url) window.tripData.schedule[di].activities[ai].isEditingText = false;
+            }
+            closeLinkModal();
+            saveData();
+            renderSchedule();
+        };
+
+        window.removeLinkModal = () => {
+            if (!linkModalContext) return;
+            const { type, di, ai } = linkModalContext;
+            if (type === 'hotel') window.tripData.schedule[di].hotel.url = '';
+            if (type === 'activity') {
+                window.tripData.schedule[di].activities[ai].url = '';
+                window.tripData.schedule[di].activities[ai].isEditingText = true;
+            }
+            closeLinkModal();
+            saveData();
+            renderSchedule();
+        };
+
+        document.getElementById('link-modal-cancel').onclick = () => closeLinkModal();
+        document.getElementById('link-modal-save').onclick = () => saveLinkModal();
+        document.getElementById('link-modal-remove').onclick = () => removeLinkModal();
+        document.getElementById('link-modal').onclick = (e) => {
+            if (e.target.id === 'link-modal') closeLinkModal();
+        };
 
         window.onload = init;
     </script>
